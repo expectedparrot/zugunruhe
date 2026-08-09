@@ -1,5 +1,7 @@
 # zugunruhe
 
+![An illustrated migratory bird traveling from the cold north to the summer isles](assets/readme-artwork.png)
+
 `zugunruhe` is an agent-focused CLI for migrating existing Qualtrics and SurveyMonkey surveys to EDSL / Expected Parrot. It gives coding agents a staged, machine-readable workflow instead of requiring them to coordinate separate capture and conversion scripts.
 
 The name comes from the migratory restlessness birds show before departure: the survey is getting ready to move.
