@@ -36,6 +36,7 @@ class PageRecord:
     questions: list[dict[str, Any]]
     back_available: bool
     next_label: str | None
+    theme: dict[str, Any]
 
 
 def slug(text: str) -> str:
@@ -71,6 +72,33 @@ async def questions(page: Page) -> list[dict[str, Any]]:
           return {index, name: options[0].name || `question_${index + 1}`,
             text: (heading?.innerText || root.innerText || '').trim(), types, options};
         }).filter(Boolean)"""
+    )
+
+
+async def theme_snapshot(page: Page) -> dict[str, Any]:
+    """Capture portable computed styles rather than vendor-specific selectors."""
+    return await page.evaluate(
+        """() => {
+          const pick = (...selectors) => selectors.map(s => document.querySelector(s)).find(Boolean);
+          const props = (element, names) => {
+            if (!element) return {};
+            const style = getComputedStyle(element);
+            return Object.fromEntries(names.map(name => [name, style.getPropertyValue(name)]).filter(([, value]) => value));
+          };
+          const text = ['font-family', 'font-size', 'font-weight', 'line-height', 'color'];
+          const box = ['background-color', 'border-color', 'border-radius', 'border-width', 'box-shadow', 'padding'];
+          return {
+            viewport: {width: innerWidth, height: innerHeight},
+            body: props(document.body, [...text, 'background-color']),
+            container: props(pick('.SkinInner', '.survey-page-body', '.survey-page', 'main', 'form'), [...box, 'max-width', 'width', 'margin']),
+            question: props(pick('.QuestionOuter', '.question-row', '[data-question-id]', 'fieldset'), [...text, ...box, 'margin-bottom']),
+            question_text: props(pick('.QuestionText', '.question-title-container', '.question-title', 'legend', '[role=heading]'), text),
+            option: props(pick('label', '.LabelWrapper', '.answer-option-cell'), [...text, 'padding', 'margin-bottom']),
+            input: props(pick('input[type=text]', 'textarea', 'select'), [...text, ...box, 'height']),
+            primary_button: props(pick('#NextButton', 'button[type=submit]', '.btn-primary', 'button'), [...text, ...box, 'min-height']),
+            progress: props(pick('.ProgressBarFill', '[role=progressbar]', '.progress-bar'), ['background-color', 'color', 'height', 'border-radius'])
+          };
+        }"""
     )
 
 
@@ -172,7 +200,8 @@ async def capture(page: Page, out: Path, number: int, path: list[list[dict[str, 
     back, _ = await visible_button(page, re.compile(r"^(back|previous)( page)?$", re.I))
     _, next_label = await visible_button(page, re.compile(r"^(next|continue|submit|finish)( page)?$", re.I))
     return PageRecord(page_id, path, page.url, await page.title(), await page.locator("body").inner_text(), screenshot,
-                      html_name, css_name, js_name, assets, await questions(page), back is not None, next_label)
+                      html_name, css_name, js_name, assets, await questions(page), back is not None, next_label,
+                      await theme_snapshot(page))
 
 
 async def replay(browser: Browser, url: str, path: list[list[dict[str, Any]]], timeout: int) -> tuple[BrowserContext, Page]:

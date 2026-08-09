@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any, Sequence
 
 from .cli import inspect_main
 from .edsl_export import export
 from .report import render
+from .styling import write_style_artifacts
 
 
 def emit(command: str, data: dict[str, Any], next_steps: list[str] | None = None) -> None:
@@ -34,6 +37,7 @@ def project_state(directory: Path) -> dict[str, Any]:
         "survey_py": str((edsl_dir / "survey.py").resolve()) if (edsl_dir / "survey.py").exists() else None,
         "persona_spec": str((edsl_dir / "persona_spec.json").resolve()) if (edsl_dir / "persona_spec.json").exists() else None,
         "report": str(report.resolve()) if report.exists() else None,
+        "humanize_schema": str((edsl_dir / "humanize.json").resolve()) if (edsl_dir / "humanize.json").exists() else None,
     }
 
 
@@ -43,6 +47,8 @@ def next_steps(state: dict[str, Any]) -> list[str]:
         return [f"zugunruhe inspect SURVEY_URL --output {directory}"]
     if not state["survey_spec"]:
         return [f"zugunruhe migrate {state['manifest']} --output {directory}/edsl"]
+    if not state["humanize_schema"]:
+        return [f"zugunruhe style {state['manifest']} --output {directory}/edsl"]
     if not state["report"]:
         return [f"zugunruhe report {state['manifest']} {state['survey_spec']} --output {directory}/edsl/survey-report.html"]
     return [
@@ -79,15 +85,47 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("manifest", type=Path)
     report.add_argument("survey_spec", type=Path)
     report.add_argument("-o", "--output", type=Path)
+
+    style = sub.add_parser("style", help="Translate captured computed styles into Humanize CSS")
+    style.add_argument("manifest", type=Path)
+    style.add_argument("-o", "--output", type=Path)
+
+    preview = sub.add_parser("preview", help="Create an Expected Parrot Humanize preview")
+    preview.add_argument("--survey", required=True, type=Path)
+    preview.add_argument("--schema", required=True, type=Path)
+
+    publish = sub.add_parser("publish", help="Publish the styled survey with EDSL Humanize")
+    publish.add_argument("--survey", required=True, type=Path)
+    publish.add_argument("--schema", required=True, type=Path)
+    publish.add_argument("--name", required=True)
+
+    patch_css = sub.add_parser("patch-css", help="Patch CSS on an existing Humanize survey")
+    patch_css.add_argument("human_survey_uuid")
+    patch_css.add_argument("--file", required=True, type=Path)
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def run_ep(arguments: list[str]) -> dict[str, Any]:
+    executable = shutil.which("ep")
+    if executable is None:
+        raise RuntimeError("The EDSL CLI `ep` is not installed or is not on PATH.")
+    completed = subprocess.run([executable, *arguments], text=True, capture_output=True)
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError as error:
+        raise RuntimeError(completed.stderr.strip() or completed.stdout.strip() or "EDSL returned no JSON output") from error
+    if completed.returncode != 0 or payload.get("status") == "error":
+        detail = payload.get("error", {})
+        raise RuntimeError(detail.get("message") or completed.stderr.strip() or "EDSL Humanize command failed")
+    return payload.get("data", payload)
+
+
+def _main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "guide":
         emit("zugunruhe guide", {
             "purpose": "Migrate an existing Qualtrics or SurveyMonkey instrument to EDSL / Expected Parrot.",
-            "workflow": ["inspect", "migrate", "report", "human_review", "run_with_edsl"],
+            "workflow": ["inspect", "migrate", "style", "preview", "visual_review", "publish"],
             "boundaries": [
                 "Use a test or disposable survey link: traversal may persist partial responses.",
                 "Never treat inferred skip logic as authoritative without comparing it to the source survey.",
@@ -117,7 +155,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             "survey_py": str((output / "survey.py").resolve()),
             "persona_spec": str((output / "persona_spec.json").resolve()),
             "personas_py": str((output / "personas.py").resolve()),
-        }, [f"zugunruhe report {args.manifest} {output / 'survey_spec.json'} --output {output / 'survey-report.html'}"])
+        }, [f"zugunruhe style {args.manifest} --output {output}"])
+        return 0
+    if args.command == "style":
+        output = args.output or args.manifest.parent / "edsl"
+        artifacts = write_style_artifacts(args.manifest, output)
+        emit("zugunruhe style", artifacts, [
+            f"ep humanize schema validate --survey SURVEY.ep --schema {artifacts['schema']}",
+            f"zugunruhe preview --survey SURVEY.ep --schema {artifacts['schema']}",
+        ])
+        return 0
+    if args.command == "preview":
+        data = run_ep(["humanize", "preview", "--survey", str(args.survey), "--schema", str(args.schema)])
+        emit("zugunruhe preview", data, ["Open the preview URL and compare it with the source screenshots."])
+        return 0
+    if args.command == "publish":
+        data = run_ep(["humanize", "create", "--survey", str(args.survey), "--schema", str(args.schema), "--name", args.name])
+        emit("zugunruhe publish", data, ["Inspect the respondent URL before distributing it."])
+        return 0
+    if args.command == "patch-css":
+        data = run_ep(["humanize", "css", "patch", args.human_survey_uuid, "--file", str(args.file)])
+        emit("zugunruhe patch-css", data, ["Reload the respondent preview and repeat the visual comparison."])
         return 0
     output = args.output or args.survey_spec.parent / "survey-report.html"
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
@@ -129,3 +187,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"Import build_survey from {(args.survey_spec.parent / 'survey.py').resolve()}, then run it with EDSL / Expected Parrot.",
     ])
     return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as error:
+        print(json.dumps({
+            "schema_version": "1",
+            "command": "zugunruhe",
+            "status": "error",
+            "data": {},
+            "warnings": [],
+            "errors": [{"message": str(error)}],
+            "next_steps": [],
+        }, indent=2))
+        return 1

@@ -26,10 +26,19 @@ Commands return a stable JSON envelope containing `data`, `warnings`, `errors`, 
 ```bash
 zugunruhe inspect 'https://example.qualtrics.com/jfe/form/…' --output captures/my-survey
 zugunruhe migrate captures/my-survey/manifest.json --output captures/my-survey/edsl
+zugunruhe style captures/my-survey/manifest.json --output captures/my-survey/edsl
 zugunruhe report captures/my-survey/manifest.json captures/my-survey/edsl/survey_spec.json --output captures/my-survey/edsl/survey-report.html
 ```
 
-`inspect` drives the rendered survey, captures screenshots and HTML, and probes bounded alternate answer paths. `migrate` produces `survey.py`, `personas.py`, `survey_spec.json`, and `persona_spec.json`. `report` combines screenshots, reconstructed questions, and inferred routing into an auditable HTML view.
+`inspect` drives the rendered survey, captures screenshots and HTML, probes bounded alternate answer paths, and records portable computed-style tokens. `migrate` produces `survey.py`, `personas.py`, `survey_spec.json`, and `persona_spec.json`. `style` maps source typography, colors, spacing, controls, and buttons onto EDSL Humanize selectors and writes `theme.json`, `humanize.css`, and `humanize.json`. `report` combines screenshots, reconstructed questions, and inferred routing into an auditable HTML view.
+
+Preview before publishing, then patch CSS iteratively if needed:
+
+```bash
+zugunruhe preview --survey survey.ep --schema captures/my-survey/edsl/humanize.json
+zugunruhe publish --survey survey.ep --schema captures/my-survey/edsl/humanize.json --name "Migrated survey"
+zugunruhe patch-css HUMAN_SURVEY_UUID --file captures/my-survey/edsl/humanize.css
+```
 
 ## Safety and review boundary
 
