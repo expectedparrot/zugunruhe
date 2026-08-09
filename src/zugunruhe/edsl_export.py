@@ -71,6 +71,7 @@ def survey_spec(manifest: dict[str, Any]) -> dict[str, Any]:
             page_questions[page_id].append(question["name"])
             source_names[(page_id, str(question["source_name"]))] = question["name"]
 
+    question_positions = {question["name"]: i for i, question in enumerate(questions)}
     edge_candidates: list[dict[str, Any]] = []
     for page in manifest.get("pages", []):
         path = page.get("path", [])
@@ -79,9 +80,9 @@ def survey_spec(manifest: dict[str, Any]) -> dict[str, Any]:
         parent_path = path[:-1]
         parent_id = path_to_page.get(json.dumps(parent_path, sort_keys=True))
         destination = page_questions.get(page["id"], [])
-        if not parent_id or not destination:
+        if not parent_id:
             continue
-        edge_candidates.append({"parent_id": parent_id, "destination": destination[0], "selected": path[-1]})
+        edge_candidates.append({"parent_id": parent_id, "destination": destination[0] if destination else "EndOfSurvey", "selected": path[-1]})
 
     # A single observed edge is ordinary linear navigation, not evidence of skip logic.
     # Infer rules only when alternate answers from the same page reached different pages.
@@ -99,13 +100,29 @@ def survey_spec(manifest: dict[str, Any]) -> dict[str, Any]:
                 if source and label:
                     rules.append({"question": source, "expression": f"{{{{ {source}.answer }}}} == {label!r}", "next_question": edge["destination"]})
 
+        # Captured branch pages are stored sequentially in the draft, but each
+        # branch must rejoin after the last sibling rather than fall through the
+        # other sibling questions.
+        branch_destinations = [edge["destination"] for edge in edges if edge["destination"] != "EndOfSurvey"]
+        branch_positions = [question_positions[destination] for destination in branch_destinations if destination in question_positions]
+        if len(set(branch_destinations)) > 1 and branch_positions:
+            merge_position = max(branch_positions) + 1
+            if merge_position < len(questions):
+                merge_question = questions[merge_position]["name"]
+                for destination in set(branch_destinations):
+                    destination_page = next((q["page_id"] for q in questions if q["name"] == destination), None)
+                    siblings = page_questions.get(destination_page, [])
+                    if siblings:
+                        rules.append({"question": siblings[-1], "expression": "True", "next_question": merge_question})
+
     # Keep only forward, non-duplicate jumps; EDSL rejects backward navigation.
     positions = {question["name"]: i for i, question in enumerate(questions)}
     deduped = []
     seen_rules = set()
     for rule in rules:
         key = tuple(rule.values())
-        if key not in seen_rules and positions.get(rule["next_question"], -1) > positions.get(rule["question"], -1):
+        target_is_end = rule["next_question"] == "EndOfSurvey"
+        if key not in seen_rules and (target_is_end or positions.get(rule["next_question"], -1) > positions.get(rule["question"], -1)):
             seen_rules.add(key)
             deduped.append(rule)
     return {"source_url": manifest.get("survey_url"), "questions": questions, "rules": deduped}
@@ -161,7 +178,7 @@ def persona_spec(spec: dict[str, Any], count: int) -> dict[str, Any]:
 
 
 def render_survey(spec: dict[str, Any]) -> str:
-    return '''from edsl import QuestionCheckBox, QuestionFreeText, QuestionMultipleChoice, QuestionNumerical, Survey\n\n\nQUESTION_SPECS = ''' + repr(spec["questions"]) + '''\nRULES = ''' + repr(spec["rules"]) + '''\n\n\ndef build_survey():\n    questions = []\n    for item in QUESTION_SPECS:\n        common = {"question_name": item["name"], "question_text": item["text"]}\n        if item["type"] == "multiple_choice":\n            question = QuestionMultipleChoice(**common, question_options=item["options"], include_comment=False)\n        elif item["type"] == "checkbox":\n            question = QuestionCheckBox(**common, question_options=item["options"] )\n        elif item["type"] == "numerical":\n            question = QuestionNumerical(**common)\n        else:\n            question = QuestionFreeText(**common)\n        questions.append(question)\n    survey = Survey(questions)\n    for rule in RULES:\n        survey = survey.add_rule(rule["question"], rule["expression"], rule["next_question"])\n    return survey\n\n\nsurvey = build_survey()\n'''
+    return '''from edsl import QuestionCheckBox, QuestionFreeText, QuestionMultipleChoice, QuestionNumerical, Survey\nfrom edsl.surveys import EndOfSurvey\n\n\nQUESTION_SPECS = ''' + repr(spec["questions"]) + '''\nRULES = ''' + repr(spec["rules"]) + '''\n\n\ndef build_survey():\n    questions = []\n    for item in QUESTION_SPECS:\n        common = {"question_name": item["name"], "question_text": item["text"]}\n        if item["type"] == "multiple_choice":\n            question = QuestionMultipleChoice(**common, question_options=item["options"], include_comment=False)\n        elif item["type"] == "checkbox":\n            question = QuestionCheckBox(**common, question_options=item["options"] )\n        elif item["type"] == "numerical":\n            question = QuestionNumerical(**common)\n        else:\n            question = QuestionFreeText(**common)\n        questions.append(question)\n    survey = Survey(questions)\n    for rule in RULES:\n        target = EndOfSurvey if rule["next_question"] == "EndOfSurvey" else rule["next_question"]\n        survey = survey.add_rule(rule["question"], rule["expression"], target)\n    return survey\n\n\nsurvey = build_survey()\n'''
 
 
 def render_personas(spec: dict[str, Any]) -> str:

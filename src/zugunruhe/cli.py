@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import json
 import re
+import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -60,18 +61,39 @@ async def visible_button(page: Page, pattern: re.Pattern[str]):
 
 async def questions(page: Page) -> list[dict[str, Any]]:
     return await page.locator("section.question, .QuestionOuter, .question-row, [data-question-id], fieldset").evaluate_all(
-        """roots => roots.map((root, index) => {
+        """roots => roots.flatMap((root, index) => {
           const controls = [...root.querySelectorAll('input, textarea, select')].filter(e => e.offsetParent !== null);
-          if (!controls.length) return null;
+          if (!controls.length) return [];
           const heading = root.querySelector('.question-display, .QuestionText, .question-title-container, .question-title, legend, [role=heading]');
+          const grid = root.querySelector('[role=grid]');
+          if (grid) {
+            const columns = [...grid.querySelectorAll('[role=columnheader]')].map(e => e.innerText.trim());
+            return [...grid.querySelectorAll('[role=row]')].filter(row => row.querySelector('[role=rowheader]') && row.querySelector('input')).map((row, rowIndex) => {
+              const rowControls = [...row.querySelectorAll('input')].filter(e => e.offsetParent !== null);
+              const rowLabel = row.querySelector('[role=rowheader]')?.innerText.trim() || `Row ${rowIndex + 1}`;
+              return {index: rowIndex, name: rowControls[0]?.name || `matrix_${index}_${rowIndex}`,
+                text: `${(heading?.innerText || '').trim()} — ${rowLabel}`, types: ['radio'],
+                options: rowControls.map((e, optionIndex) => ({tag: 'input', type: 'radio', name: e.name || '', value: e.value || '', label: columns[optionIndex] || e.value || ''}))};
+            });
+          }
           const options = controls.map(e => ({
             tag: e.tagName.toLowerCase(), type: e.type || '', name: e.name || '', value: e.value || '',
             label: (e.labels?.[0]?.innerText || e.closest('label, li, tr')?.innerText || e.getAttribute('aria-label') || '').trim()
           }));
           const types = [...new Set(options.map(x => x.type || x.tag))];
-          return {index, name: options[0].name || `question_${index + 1}`,
-            text: (heading?.innerText || root.innerText || '').trim(), types, options};
-        }).filter(Boolean)"""
+          const text = (heading?.innerText || root.innerText || '').trim();
+          const choiceOptions = options.filter(option => option.type === 'radio' || option.type === 'checkbox');
+          const textControls = controls.filter(control => control.matches('input[type=text], input[type=number], textarea'));
+          const primary = {index, name: options[0].name || `question_${index + 1}`, text, types,
+            options: choiceOptions.length ? choiceOptions : options};
+          if (!choiceOptions.length || !textControls.length) return [primary];
+          return [primary, ...textControls.map((control, textIndex) => {
+            const label = control.getAttribute('aria-label') || control.labels?.[0]?.innerText || control.placeholder || '';
+            return {index: `${index}_text_${textIndex}`, name: control.name || control.id || `question_${index + 1}_text_${textIndex + 1}`,
+              text: label ? `${text} — ${label.trim()}` : `${text} — Additional response`, types: [control.type || control.tagName.toLowerCase()],
+              options: [{tag: control.tagName.toLowerCase(), type: control.type || '', name: control.name || '', value: '', label: label.trim()}]};
+          })];
+        })"""
     )
 
 
@@ -121,7 +143,7 @@ async def choices_for_page(page: Page) -> list[list[Choice]]:
     for name in names:
         group = page.locator(f'input[type=radio][name="{name}"]:visible:enabled')
         labels = await group.evaluate_all(
-            "es => es.map(e => (e.labels?.[0]?.innerText || e.closest('label, li, tr')?.innerText || e.parentElement?.innerText || '').trim())"
+            "es => es.map(e => { const label = e.labels?.[0] || e.closest('label'); const ids = (label?.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean); return (ids.map(id => document.getElementById(id)?.textContent || '').join(' ').trim() || label?.textContent || e.closest('li, tr')?.textContent || e.parentElement?.textContent || '').trim(); })"
         )
         groups.append([Choice(name, i, label) for i, label in enumerate(labels)])
     return groups
@@ -223,13 +245,37 @@ async def crawl(args: argparse.Namespace) -> Path:
     records: list[PageRecord] = []
     seen: set[str] = set()
     queue: list[list[list[dict[str, Any]]]] = [[]]
+    failures: dict[str, int] = {}
+    failed_paths: list[dict[str, Any]] = []
+    hostname = (urlparse(args.url).hostname or "").lower()
+    platform = "qualtrics" if "qualtrics" in hostname else "surveymonkey" if "surveymonkey" in hostname else "unknown"
+    manifest_path = out / "manifest.json"
+
+    def checkpoint() -> None:
+        manifest = {
+            "survey_url": args.url,
+            "source_platform": platform,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "page_count": len(records),
+            "traversal_complete": not queue and not failed_paths and args.max_pages is None and args.max_branches is None,
+            "remaining_paths": len(queue),
+            "failed_paths": failed_paths,
+            "diagnostic_limits": {"max_pages": args.max_pages, "max_branches": args.max_branches},
+            "pages": [asdict(record) for record in records],
+        }
+        temporary = manifest_path.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        temporary.replace(manifest_path)
+
+    checkpoint()
 
     async with async_playwright() as manager:
         browser = await manager.chromium.launch(headless=not args.headed)
-        while queue and len(records) < args.max_pages:
+        while queue and (args.max_pages is None or len(records) < args.max_pages):
             path = queue.pop(0)
-            context, page = await replay(browser, args.url, path, args.timeout)
+            context = None
             try:
+                context, page = await replay(browser, args.url, path, args.timeout)
                 fingerprint = digest(await page.locator("body").inner_text())
                 if fingerprint in seen:
                     continue
@@ -260,25 +306,25 @@ async def crawl(args: argparse.Namespace) -> Path:
                         variant[group_index] = asdict(option)
                         queue.append(path + [variant])
                         branches += 1
-                        if branches >= args.max_branches:
+                        if args.max_branches is not None and branches >= args.max_branches:
                             break
-                    if branches >= args.max_branches:
+                    if args.max_branches is not None and branches >= args.max_branches:
                         break
+            except Exception as error:
+                key = json.dumps(path, sort_keys=True)
+                failures[key] = failures.get(key, 0) + 1
+                if failures[key] < args.path_retries:
+                    queue.append(path)
+                else:
+                    failed_paths.append({"path": path, "attempts": failures[key], "error": str(error)})
+                print(f"path replay failed ({failures[key]}/{args.path_retries}): {error}", file=sys.stderr)
             finally:
-                await context.close()
+                if context is not None:
+                    await context.close()
+                checkpoint()
         await browser.close()
 
-    hostname = (urlparse(args.url).hostname or "").lower()
-    platform = "qualtrics" if "qualtrics" in hostname else "surveymonkey" if "surveymonkey" in hostname else "unknown"
-    manifest = {
-        "survey_url": args.url,
-        "source_platform": platform,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "page_count": len(records),
-        "pages": [asdict(record) for record in records],
-    }
-    manifest_path = out / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    checkpoint()
     return manifest_path
 
 
@@ -286,9 +332,10 @@ def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(prog="zugunruhe inspect", description="Capture and inspect a hosted survey.")
     result.add_argument("url", help="Survey URL to inspect")
     result.add_argument("-o", "--output", default="zugunruhe-output", help="Output directory")
-    result.add_argument("--max-pages", type=int, default=20, help="Maximum unique pages to capture")
-    result.add_argument("--max-branches", type=int, default=4, help="Alternate answer paths per page")
+    result.add_argument("--max-pages", type=int, default=None, help="Optional diagnostic cap; by default traversal has no page limit")
+    result.add_argument("--max-branches", type=int, default=None, help="Optional diagnostic cap on alternate answers; default is exhaustive")
     result.add_argument("--timeout", type=int, default=60_000, help="Navigation timeout in milliseconds")
+    result.add_argument("--path-retries", type=int, default=3, help="Replay attempts before recording a failed path")
     result.add_argument("--headed", action="store_true", help="Show the browser while crawling")
     return result
 

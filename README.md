@@ -14,9 +14,9 @@ python -m venv .venv
 .venv/bin/playwright install chromium
 ```
 
-## Agent workflow
+## For coding agents
 
-Start with the built-in guide, and call `next` after each stage:
+Treat Zugunruhe as a state-aware migration tool, not a one-shot converter. Start with the built-in guide, run `next` after every stage, parse the JSON envelope on stdout, inspect `warnings` and `errors`, and execute the returned `next_steps`:
 
 ```bash
 zugunruhe guide
@@ -33,6 +33,8 @@ zugunruhe report captures/my-survey/manifest.json captures/my-survey/edsl/survey
 ```
 
 `inspect` drives the rendered survey, captures screenshots and HTML, probes bounded alternate answer paths, and records portable computed-style tokens. `migrate` produces `survey.py`, `personas.py`, `survey_spec.json`, and `persona_spec.json`. `style` maps source typography, colors, spacing, controls, and buttons onto EDSL Humanize selectors and writes `theme.json`, `humanize.css`, and `humanize.json`. `report` combines screenshots, reconstructed questions, and inferred routing into an auditable HTML view.
+
+Do not impose page or branch caps for a real migration. By default `inspect` continues until its traversal queue is exhausted and probes every alternate answer. `--max-pages` and `--max-branches` are diagnostic escape hatches; a capped manifest records `traversal_complete: false`. A coding agent must not present a capped or failed-path capture as a completed migration.
 
 Preview before publishing, then patch CSS iteratively if needed:
 

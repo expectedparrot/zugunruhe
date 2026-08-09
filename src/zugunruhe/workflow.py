@@ -71,9 +71,10 @@ def build_parser() -> argparse.ArgumentParser:
     inspect = sub.add_parser("inspect", help="Traverse and capture a Qualtrics or SurveyMonkey survey")
     inspect.add_argument("url")
     inspect.add_argument("-o", "--output", default="zugunruhe-output")
-    inspect.add_argument("--max-pages", type=int, default=20)
-    inspect.add_argument("--max-branches", type=int, default=4)
+    inspect.add_argument("--max-pages", type=int, default=None, help="Optional diagnostic cap; omitted means no page limit")
+    inspect.add_argument("--max-branches", type=int, default=None, help="Optional diagnostic cap; omitted means exhaustive answer probing")
     inspect.add_argument("--timeout", type=int, default=60_000)
+    inspect.add_argument("--path-retries", type=int, default=3)
     inspect.add_argument("--headed", action="store_true")
 
     migrate = sub.add_parser("migrate", help="Generate an EDSL Survey and synthetic AgentList source")
@@ -139,7 +140,11 @@ def _main(argv: Sequence[str] | None = None) -> int:
         emit("zugunruhe next", state, next_steps(state))
         return 0
     if args.command == "inspect":
-        forwarded = [args.url, "--output", args.output, "--max-pages", str(args.max_pages), "--max-branches", str(args.max_branches), "--timeout", str(args.timeout)]
+        forwarded = [args.url, "--output", args.output, "--timeout", str(args.timeout), "--path-retries", str(args.path_retries)]
+        if args.max_branches is not None:
+            forwarded.extend(["--max-branches", str(args.max_branches)])
+        if args.max_pages is not None:
+            forwarded.extend(["--max-pages", str(args.max_pages)])
         if args.headed:
             forwarded.append("--headed")
         manifest = inspect_main(forwarded)
