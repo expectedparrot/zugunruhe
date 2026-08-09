@@ -56,7 +56,7 @@ def test_style_translates_computed_theme(tmp_path):
     assert schema["survey"]["custom_css"] == css
 
 
-def test_surveymonkey_matrix_becomes_one_question_per_row():
+def test_surveymonkey_matrix_remains_one_structured_question():
     async def extract():
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch()
@@ -71,7 +71,9 @@ def test_surveymonkey_matrix_becomes_one_question_per_row():
             return result
 
     extracted = asyncio.run(extract())
-    assert [item["name"] for item in extracted] == ["content", "venue"]
+    assert len(extracted) == 1
+    assert extracted[0]["type"] == "matrix"
+    assert extracted[0]["items"] == ["Content", "Venue"]
     assert extracted[0]["options"][0]["label"] == "1"
 
 

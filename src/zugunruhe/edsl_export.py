@@ -35,7 +35,9 @@ def normalize_question(raw: dict[str, Any], page_number: int, question_number: i
     types = set(raw.get("types", []))
     if not types and raw.get("type"):
         types.add(raw["type"])
-    if "radio" in types:
+    if raw.get("type") == "matrix" or "matrix" in types:
+        kind = "matrix"
+    elif "radio" in types:
         kind = "multiple_choice"
     elif "checkbox" in types:
         kind = "checkbox"
@@ -50,7 +52,10 @@ def normalize_question(raw: dict[str, Any], page_number: int, question_number: i
     for option in options:
         if text.endswith(option):
             text = text[: -len(option)].rstrip()
-    return {"name": name, "source_name": source_name, "text": text, "type": kind, "options": options}
+    result = {"name": name, "source_name": source_name, "text": text, "type": kind, "options": options}
+    if kind == "matrix":
+        result["items"] = list(dict.fromkeys(str(item).strip() for item in raw.get("items", []) if str(item).strip()))
+    return result
 
 
 def survey_spec(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -178,7 +183,7 @@ def persona_spec(spec: dict[str, Any], count: int) -> dict[str, Any]:
 
 
 def render_survey(spec: dict[str, Any]) -> str:
-    return '''from edsl import QuestionCheckBox, QuestionFreeText, QuestionMultipleChoice, QuestionNumerical, Survey\nfrom edsl.surveys import EndOfSurvey\n\n\nQUESTION_SPECS = ''' + repr(spec["questions"]) + '''\nRULES = ''' + repr(spec["rules"]) + '''\n\n\ndef build_survey():\n    questions = []\n    for item in QUESTION_SPECS:\n        common = {"question_name": item["name"], "question_text": item["text"]}\n        if item["type"] == "multiple_choice":\n            question = QuestionMultipleChoice(**common, question_options=item["options"], include_comment=False)\n        elif item["type"] == "checkbox":\n            question = QuestionCheckBox(**common, question_options=item["options"] )\n        elif item["type"] == "numerical":\n            question = QuestionNumerical(**common)\n        else:\n            question = QuestionFreeText(**common)\n        questions.append(question)\n    survey = Survey(questions)\n    for rule in RULES:\n        target = EndOfSurvey if rule["next_question"] == "EndOfSurvey" else rule["next_question"]\n        survey = survey.add_rule(rule["question"], rule["expression"], target)\n    return survey\n\n\nsurvey = build_survey()\n'''
+    return '''from edsl import QuestionCheckBox, QuestionFreeText, QuestionMatrix, QuestionMultipleChoice, QuestionNumerical, Survey\nfrom edsl.surveys import EndOfSurvey\n\n\nQUESTION_SPECS = ''' + repr(spec["questions"]) + '''\nRULES = ''' + repr(spec["rules"]) + '''\n\n\ndef build_survey():\n    questions = []\n    for item in QUESTION_SPECS:\n        common = {"question_name": item["name"], "question_text": item["text"]}\n        if item["type"] == "multiple_choice":\n            question = QuestionMultipleChoice(**common, question_options=item["options"], include_comment=False)\n        elif item["type"] == "matrix":\n            question = QuestionMatrix(**common, question_items=item["items"], question_options=item["options"], include_comment=False)\n        elif item["type"] == "checkbox":\n            question = QuestionCheckBox(**common, question_options=item["options"] )\n        elif item["type"] == "numerical":\n            question = QuestionNumerical(**common)\n        else:\n            question = QuestionFreeText(**common)\n        questions.append(question)\n    survey = Survey(questions)\n    for rule in RULES:\n        target = EndOfSurvey if rule["next_question"] == "EndOfSurvey" else rule["next_question"]\n        survey = survey.add_rule(rule["question"], rule["expression"], target)\n    return survey\n\n\nsurvey = build_survey()\n'''
 
 
 def render_personas(spec: dict[str, Any]) -> str:

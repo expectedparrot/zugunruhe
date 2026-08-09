@@ -68,13 +68,11 @@ async def questions(page: Page) -> list[dict[str, Any]]:
           const grid = root.querySelector('[role=grid]');
           if (grid) {
             const columns = [...grid.querySelectorAll('[role=columnheader]')].map(e => e.innerText.trim());
-            return [...grid.querySelectorAll('[role=row]')].filter(row => row.querySelector('[role=rowheader]') && row.querySelector('input')).map((row, rowIndex) => {
-              const rowControls = [...row.querySelectorAll('input')].filter(e => e.offsetParent !== null);
-              const rowLabel = row.querySelector('[role=rowheader]')?.innerText.trim() || `Row ${rowIndex + 1}`;
-              return {index: rowIndex, name: rowControls[0]?.name || `matrix_${index}_${rowIndex}`,
-                text: `${(heading?.innerText || '').trim()} — ${rowLabel}`, types: ['radio'],
-                options: rowControls.map((e, optionIndex) => ({tag: 'input', type: 'radio', name: e.name || '', value: e.value || '', label: columns[optionIndex] || e.value || ''}))};
-            });
+            const rows = [...grid.querySelectorAll('[role=row]')].filter(row => row.querySelector('[role=rowheader]') && row.querySelector('input'));
+            const items = rows.map((row, rowIndex) => row.querySelector('[role=rowheader]')?.innerText.trim() || `Row ${rowIndex + 1}`);
+            return [{index, name: `question_field_${grid.id || index + 1}`, text: (heading?.innerText || '').trim(),
+              type: 'matrix', types: ['matrix'], items,
+              options: columns.map(label => ({tag: 'input', type: 'radio', name: '', value: label, label}))}];
           }
           const options = controls.map(e => ({
             tag: e.tagName.toLowerCase(), type: e.type || '', name: e.name || '', value: e.value || '',
@@ -109,6 +107,8 @@ async def theme_snapshot(page: Page) -> dict[str, Any]:
           };
           const text = ['font-family', 'font-size', 'font-weight', 'line-height', 'color'];
           const box = ['background-color', 'border-color', 'border-radius', 'border-width', 'box-shadow', 'padding'];
+          const themed = document.querySelector('[style*="--smqr-"]');
+          const variable = name => themed ? getComputedStyle(themed).getPropertyValue(name).trim() : '';
           return {
             viewport: {width: innerWidth, height: innerHeight},
             body: props(document.body, [...text, 'background-color']),
@@ -118,7 +118,17 @@ async def theme_snapshot(page: Page) -> dict[str, Any]:
             option: props(pick('label', '.LabelWrapper', '.answer-option-cell'), [...text, 'padding', 'margin-bottom']),
             input: props(pick('input[type=text]', 'textarea', 'select'), [...text, ...box, 'height']),
             primary_button: props(pick('#NextButton', 'button[type=submit]', '.btn-primary', 'button'), [...text, ...box, 'min-height']),
-            progress: props(pick('.ProgressBarFill', '[role=progressbar]', '.progress-bar'), ['background-color', 'color', 'height', 'border-radius'])
+            progress: props(pick('.ProgressBarFill', '[role=progressbar]', '.progress-bar'), ['background-color', 'color', 'height', 'border-radius']),
+            branding: {
+              logo_url: document.querySelector('.sm-logoImage-0-2-45, [class*=logoImage]')?.src || '',
+              background_image: variable('--smqr-survey-page-background-image'),
+              title_color: variable('--smqr-question-title-color'),
+              title_size: variable('--smqr-question-title-font-size'),
+              title_weight: variable('--smqr-question-title-font-weight'),
+              primary_color: variable('--smqr-primary-accent-color'),
+              page_background: variable('--smqr-primary-background-color'),
+              answer_color: variable('--smqr-answer-color')
+            }
           };
         }"""
     )
