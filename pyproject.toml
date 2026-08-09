@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zugunruhe"
+version = "0.1.0"
+description = "Agent-focused CLI for migrating Qualtrics and SurveyMonkey surveys to EDSL"
+requires-python = ">=3.10"
+dependencies = ["playwright>=1.50,<2"]
+
+[project.scripts]
+zugunruhe = "zugunruhe.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

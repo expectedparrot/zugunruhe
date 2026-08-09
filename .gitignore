@@ -1,0 +1,10 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+captures/
+results/
+*.ep
+.pytest_cache/
+survey-step-*.png
+survey-screenshots.html

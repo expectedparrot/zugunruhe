@@ -1,0 +1,35 @@
+{
+  "survey_url": "https://example.test/survey",
+  "pages": [
+    {
+      "id": "page-001",
+      "path": [],
+      "questions": [
+        {
+          "name": "Q1",
+          "text": "Do you use a connected vehicle app?",
+          "types": ["radio"],
+          "options": [
+            {"type": "radio", "name": "Q1", "label": "Yes"},
+            {"type": "radio", "name": "Q1", "label": "No"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "page-002",
+      "path": [[{"group": "Q1", "index": 0, "label": "Yes"}]],
+      "questions": [
+        {
+          "name": "Q2",
+          "text": "How often do you use the app?",
+          "types": ["radio"],
+          "options": [
+            {"type": "radio", "name": "Q2", "label": "Weekly"},
+            {"type": "radio", "name": "Q2", "label": "Monthly"}
+          ]
+        }
+      ]
+    }
+  ]
+}
