@@ -9,8 +9,15 @@ description = "Agent-focused CLI for migrating Qualtrics and SurveyMonkey survey
 requires-python = ">=3.10"
 dependencies = ["playwright>=1.50,<2"]
 
+[project.optional-dependencies]
+test = ["build>=1.2,<2", "pytest>=8,<9"]
+
 [project.scripts]
 zugunruhe = "zugunruhe.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

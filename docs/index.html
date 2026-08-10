@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zugunruhe agent contract</title>
+<style>body{font:17px/1.55 system-ui;max-width:900px;margin:3rem auto;padding:0 1.25rem;color:#172033}code{background:#eef1f5;padding:.15rem .3rem}h1,h2{line-height:1.2}</style></head>
+<body><h1>Zugunruhe agent contract 1.0</h1>
+<p>Zugunruhe migrates Qualtrics and SurveyMonkey instruments to EDSL with auditable provenance.</p>
+<h2>Migration workflow</h2><p>Inspect, migrate, style, report, review, then hand the EDSL Survey to downstream testing.</p>
+<h2>Safety boundaries</h2><p>Rules that agents must preserve.</p><ul>
+<li>Live survey navigation may persist partial responses or submit a final page; inspection requires explicit user approval.</li>
+<li>A capped capture, failed path, or manifest with traversal_complete=false is not a completed migration.</li>
+<li>Review wording, options, validation, routing, embedded data, randomization, quotas, and termination behavior before publication.</li>
+<li>Preview is distinct from publication; publication is externally visible and requires explicit user approval.</li>
+<li>Preserve the source manifest, screenshots, HTML, route evidence, EDSL source, styling artifacts, and audit report as provenance.</li>
+</ul>
+<h2>Artifact contract</h2><p>Durable evidence produced by a migration.</p><p><code>manifest.json</code>, page screenshots and HTML, <code>edsl/survey_spec.json</code>, <code>edsl/survey.py</code>, Humanize CSS/schema/theme, and <code>edsl/survey-report.html</code>.</p>
+<h2>Review readiness</h2><p>A human or supervising agent records review without Zugunruhe publishing anything.</p><p>Store it in <code>.zugunruhe/review.json</code>. Use <code>zugunruhe agent docs show review</code> for the canonical JSON schema and valid example.</p>
+</body></html>

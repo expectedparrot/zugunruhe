@@ -1,0 +1,4 @@
+include README.md
+include requirements-dev.lock
+recursive-include docs *.html
+recursive-include examples *.html

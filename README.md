@@ -16,14 +16,20 @@ python -m venv .venv
 
 ## For coding agents
 
-Treat Zugunruhe as a state-aware migration tool, not a one-shot converter. Start with the built-in guide, run `next` after every stage, parse the JSON envelope on stdout, inspect `warnings` and `errors`, and execute the returned `next_steps`:
+Treat Zugunruhe as a state-aware migration tool, not a one-shot converter. Start with the agent guide and ask for the next structured action after every stage:
 
 ```bash
-zugunruhe guide
-zugunruhe next -C captures/my-survey
+zugunruhe agent guide
+zugunruhe agent next -C captures/my-survey
+zugunruhe agent status -C captures/my-survey
+zugunruhe agent history -C captures/my-survey
+zugunruhe agent docs list
+zugunruhe agent docs show review
 ```
 
-Commands return a stable JSON envelope containing `data`, `warnings`, `errors`, and `next_steps`. The normal migration is:
+Every command returns a versioned JSON envelope. `agent next` returns one stable-ID recommended action, up to three alternatives, an explicit `cwd` and `argv`, mutation/external-effect/approval flags, artifact inputs and outputs, and safety warnings. Its read-only output is deterministic for a given project state. The short `guide` and `next` commands remain aliases.
+
+The normal migration is:
 
 ```bash
 zugunruhe inspect 'https://example.qualtrics.com/jfe/form/…' --output captures/my-survey
@@ -49,3 +55,7 @@ zugunruhe patch-css HUMAN_SURVEY_UUID --file captures/my-survey/edsl/humanize.cs
 Hosted surveys may save partial responses on navigation, and a generic Next button can submit the last page. Use a test survey or disposable response link. Zugunruhe avoids buttons explicitly labelled Submit or Finish, but cannot guarantee that the platform will not record a response.
 
 Browser reconstruction is evidence-producing, not authoritative. Before running a migrated study, compare wording, answer options, validation, display logic, embedded data, quotas, randomization, and termination behavior against the source survey. Inferred skip rules in `survey_spec.json` always require human review.
+
+Record an approved review at `.zugunruhe/review.json` using the schema and example returned by `zugunruhe agent docs show review`. Zugunruhe stops at a terminal EDSL Survey handoff. Preview is not publication, and publishing always requires explicit user approval.
+
+Run `zugunruhe doctor` for non-mutating capability diagnostics. The same canonical workflow, safety, artifact, and review reference is available locally at [`docs/index.html`](docs/index.html).

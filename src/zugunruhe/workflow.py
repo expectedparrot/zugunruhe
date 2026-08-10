@@ -1,25 +1,29 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, Sequence
 
+from playwright.async_api import Error as PlaywrightError
+
 from .cli import inspect_main
+from .agent_contract import CONTRACT_VERSION, DOCS, SAFETY, append_history, read_history, recommendation, relative, state_for
 from .edsl_export import export
 from .report import render
 from .styling import write_style_artifacts
 
 
-def emit(command: str, data: dict[str, Any], next_steps: list[str] | None = None) -> None:
+def emit(command: str, data: dict[str, Any], next_steps: list[str] | None = None, warnings: list[str] | None = None) -> None:
     print(json.dumps({
-        "schema_version": "1",
+        "schema_version": CONTRACT_VERSION,
         "command": command,
         "status": "ok",
         "data": data,
-        "warnings": [],
+        "warnings": warnings or [],
         "errors": [],
         "next_steps": next_steps or [],
     }, indent=2))
@@ -67,6 +71,19 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("guide", help="Return the migration workflow and agent safety guidance")
     nxt = sub.add_parser("next", help="Inspect artifacts and return the next migration action")
     nxt.add_argument("-C", "--directory", type=Path, default=Path("zugunruhe-output"))
+    sub.add_parser("doctor", help="Report local capabilities without mutating state")
+
+    agent = sub.add_parser("agent", help="Machine-readable workflow control surface")
+    agent_sub = agent.add_subparsers(dest="agent_command", required=True)
+    agent_sub.add_parser("guide", help="Return canonical workflow and safety guidance")
+    for name in ("next", "status", "history"):
+        command = agent_sub.add_parser(name, help=f"Return agent {name} information")
+        command.add_argument("-C", "--directory", type=Path, default=Path("zugunruhe-output"))
+    docs = agent_sub.add_parser("docs", help="Browse canonical agent documentation")
+    docs_sub = docs.add_subparsers(dest="docs_command", required=True)
+    docs_sub.add_parser("list", help="List documentation topics")
+    show = docs_sub.add_parser("show", help="Show one documentation topic")
+    show.add_argument("topic", choices=sorted(DOCS))
 
     inspect = sub.add_parser("inspect", help="Traverse and capture a Qualtrics or SurveyMonkey survey")
     inspect.add_argument("url")
@@ -123,21 +140,30 @@ def run_ep(arguments: list[str]) -> dict[str, Any]:
 
 def _main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "doctor":
+        emit("zugunruhe doctor", {"capabilities": {"playwright_python": bool(importlib.util.find_spec("playwright")), "playwright_browser": "not_checked", "edsl_cli": shutil.which("ep"), "publishing_authentication": "not_checked"}, "mutated": False}, warnings=["Browser installation and Expected Parrot authentication are checked only when their commands run."])
+        return 0
+    if args.command == "agent":
+        command = args.agent_command
+        if command == "guide":
+            emit("zugunruhe agent guide", {"contract_version": CONTRACT_VERSION, "purpose": "Migrate Qualtrics and SurveyMonkey instruments to EDSL with auditable provenance.", "workflow": DOCS["workflow"], "safety": SAFETY})
+        elif command == "next":
+            emit("zugunruhe agent next", recommendation(args.directory))
+        elif command == "status":
+            emit("zugunruhe agent status", state_for(args.directory))
+        elif command == "history":
+            root = args.directory.resolve()
+            emit("zugunruhe agent history", {"project_root": str(root), "events": read_history(root)})
+        elif args.docs_command == "list":
+            emit("zugunruhe agent docs list", {"topics": [{"topic": topic, "title": entry["title"], "summary": entry["summary"]} for topic, entry in sorted(DOCS.items())]})
+        else:
+            emit("zugunruhe agent docs show", {"topic": args.topic, "document": DOCS[args.topic]})
+        return 0
     if args.command == "guide":
-        emit("zugunruhe guide", {
-            "purpose": "Migrate an existing Qualtrics or SurveyMonkey instrument to EDSL / Expected Parrot.",
-            "workflow": ["inspect", "migrate", "style", "preview", "visual_review", "publish"],
-            "boundaries": [
-                "Use a test or disposable survey link: traversal may persist partial responses.",
-                "Never treat inferred skip logic as authoritative without comparing it to the source survey.",
-                "Do not run migrated studies until question wording, options, validation, and routing have been reviewed.",
-            ],
-            "start_command": "zugunruhe inspect SURVEY_URL --output zugunruhe-output",
-        }, ["zugunruhe next -C zugunruhe-output"])
+        emit("zugunruhe guide", {"alias_for": "zugunruhe agent guide", "contract_version": CONTRACT_VERSION, "workflow": DOCS["workflow"], "safety": SAFETY}, ["zugunruhe agent next -C zugunruhe-output"])
         return 0
     if args.command == "next":
-        state = project_state(args.directory)
-        emit("zugunruhe next", state, next_steps(state))
+        emit("zugunruhe next", {"alias_for": "zugunruhe agent next", **recommendation(args.directory)})
         return 0
     if args.command == "inspect":
         forwarded = [args.url, "--output", args.output, "--timeout", str(args.timeout), "--path-retries", str(args.path_retries)]
@@ -148,11 +174,13 @@ def _main(argv: Sequence[str] | None = None) -> int:
         if args.headed:
             forwarded.append("--headed")
         manifest = inspect_main(forwarded)
+        append_history(manifest.parent, "zugunruhe inspect", {"manifest": "manifest.json"})
         emit("zugunruhe inspect", {"manifest": str(manifest)}, [f"zugunruhe migrate {manifest} --output {manifest.parent / 'edsl'}"])
         return 0
     if args.command == "migrate":
         output = args.output or args.manifest.parent / "edsl"
         export(args.manifest, output, args.personas)
+        append_history(args.manifest.parent, "zugunruhe migrate", {"survey_spec": relative(args.manifest.parent, output / "survey_spec.json"), "survey_source": relative(args.manifest.parent, output / "survey.py")})
         emit("zugunruhe migrate", {
             "manifest": str(args.manifest.resolve()),
             "output": str(output.resolve()),
@@ -165,6 +193,7 @@ def _main(argv: Sequence[str] | None = None) -> int:
     if args.command == "style":
         output = args.output or args.manifest.parent / "edsl"
         artifacts = write_style_artifacts(args.manifest, output)
+        append_history(args.manifest.parent, "zugunruhe style", {name: relative(args.manifest.parent, Path(path)) for name, path in artifacts.items()})
         emit("zugunruhe style", artifacts, [
             f"ep humanize schema validate --survey SURVEY.ep --schema {artifacts['schema']}",
             f"zugunruhe preview --survey SURVEY.ep --schema {artifacts['schema']}",
@@ -176,10 +205,14 @@ def _main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "publish":
         data = run_ep(["humanize", "create", "--survey", str(args.survey), "--schema", str(args.schema), "--name", args.name])
+        root = args.survey.parent.parent if args.survey.parent.name == "edsl" else args.survey.parent
+        append_history(root, "zugunruhe publish", {"human_survey_uuid": data.get("uuid"), "respondent_url": data.get("respondent_url")})
         emit("zugunruhe publish", data, ["Inspect the respondent URL before distributing it."])
         return 0
     if args.command == "patch-css":
         data = run_ep(["humanize", "css", "patch", args.human_survey_uuid, "--file", str(args.file)])
+        root = args.file.parent.parent if args.file.parent.name == "edsl" else args.file.parent
+        append_history(root, "zugunruhe patch-css", {"human_survey_uuid": args.human_survey_uuid, "css": relative(root, args.file)})
         emit("zugunruhe patch-css", data, ["Reload the respondent preview and repeat the visual comparison."])
         return 0
     output = args.output or args.survey_spec.parent / "survey-report.html"
@@ -187,6 +220,7 @@ def _main(argv: Sequence[str] | None = None) -> int:
     spec = json.loads(args.survey_spec.read_text(encoding="utf-8"))
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(render(manifest, spec, output.resolve(), args.manifest.resolve()), encoding="utf-8")
+    append_history(args.manifest.parent, "zugunruhe report", {"report": relative(args.manifest.parent, output)})
     emit("zugunruhe report", {"report": str(output.resolve())}, [
         f"Review {args.survey_spec.resolve()} and {output.resolve()} against the source survey.",
         f"Import build_survey from {(args.survey_spec.parent / 'survey.py').resolve()}, then run it with EDSL / Expected Parrot.",
@@ -197,14 +231,14 @@ def _main(argv: Sequence[str] | None = None) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     try:
         return _main(argv)
-    except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as error:
+    except (OSError, RuntimeError, ValueError, json.JSONDecodeError, PlaywrightError) as error:
         print(json.dumps({
-            "schema_version": "1",
+            "schema_version": CONTRACT_VERSION,
             "command": "zugunruhe",
             "status": "error",
             "data": {},
             "warnings": [],
-            "errors": [{"message": str(error)}],
+            "errors": [{"code": "EXPECTED_ERROR", "message": str(error), "hint": "Check command inputs and run `zugunruhe doctor` for capability diagnostics."}],
             "next_steps": [],
         }, indent=2))
         return 1
