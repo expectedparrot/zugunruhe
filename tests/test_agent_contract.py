@@ -106,6 +106,10 @@ def test_local_docs_contain_canonical_metadata():
     readme = Path("README.md").read_text(encoding="utf-8")
     for command in ("guide", "next", "status", "history", "docs list", "docs show review"):
         assert f"zugunruhe agent {command}" in readme
+    assert "https://expectedparrot.github.io/zugunruhe/" in readme
+    assert len(html.split()) >= 3_000
+    for section in ("fixture", "manifest", "migrate", "matrix", "style", "report", "ep", "preview", "review", "live", "trouble", "safety"):
+        assert f'id="{section}"' in html
 
 
 def test_expected_failure_is_structured_without_traceback(tmp_path, capsys):

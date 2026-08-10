@@ -1,17 +1,314 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zugunruhe agent contract</title>
-<style>body{font:17px/1.55 system-ui;max-width:900px;margin:3rem auto;padding:0 1.25rem;color:#172033}code{background:#eef1f5;padding:.15rem .3rem}h1,h2{line-height:1.2}</style></head>
-<body><h1>Zugunruhe agent contract 1.0</h1>
-<p>Zugunruhe migrates Qualtrics and SurveyMonkey instruments to EDSL with auditable provenance.</p>
-<h2>Migration workflow</h2><p>Inspect, migrate, style, report, review, then hand the EDSL Survey to downstream testing.</p>
-<h2>Safety boundaries</h2><p>Rules that agents must preserve.</p><ul>
-<li>Live survey navigation may persist partial responses or submit a final page; inspection requires explicit user approval.</li>
-<li>A capped capture, failed path, or manifest with traversal_complete=false is not a completed migration.</li>
-<li>Review wording, options, validation, routing, embedded data, randomization, quotas, and termination behavior before publication.</li>
-<li>Preview is distinct from publication; publication is externally visible and requires explicit user approval.</li>
-<li>Preserve the source manifest, screenshots, HTML, route evidence, EDSL source, styling artifacts, and audit report as provenance.</li>
-</ul>
-<h2>Artifact contract</h2><p>Durable evidence produced by a migration.</p><p><code>manifest.json</code>, page screenshots and HTML, <code>edsl/survey_spec.json</code>, <code>edsl/survey.py</code>, Humanize CSS/schema/theme, and <code>edsl/survey-report.html</code>.</p>
-<h2>Review readiness</h2><p>A human or supervising agent records review without Zugunruhe publishing anything.</p><p>Store it in <code>.zugunruhe/review.json</code>. Use <code>zugunruhe agent docs show review</code> for the canonical JSON schema and valid example.</p>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A practical tutorial for migrating Qualtrics and SurveyMonkey surveys to EDSL and Expected Parrot with Zugunruhe.">
+  <title>Expected Parrot | Migrating Surveys with Zugunruhe</title>
+  <style>
+    :root{--green:#397a54;--dark:#173c29;--pale:#edf6f0;--ink:#18221c;--muted:#647068;--paper:#f4f6f4;--panel:#fff;--rule:#dce5df;--amber:#ad6817;--red:#a23d37;--blue:#356b96;--code:#17231c;--sidebar:286px;--measure:790px;--serif:Georgia,"Times New Roman",serif;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.7 var(--sans)}#progress{position:fixed;inset:0 auto auto 0;z-index:20;width:0;height:4px;background:#6ab989}
+    nav{position:fixed;inset:0 auto 0 0;z-index:10;width:var(--sidebar);overflow:auto;padding:24px 22px 40px;color:#eef7f1;background:var(--dark);font:14px/1.35 var(--sans)}.brand{display:block;margin-bottom:23px;padding:13px 14px;color:var(--ink);background:#fff;border-radius:9px;text-decoration:none}.brand strong{display:block;font:700 19px/1.15 var(--serif)}.brand small{color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}.book{margin:0 8px 23px;font:600 20px/1.25 var(--serif)}nav .part{margin:19px 8px 5px;color:#9fd3b2;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}nav>a:not(.brand){display:block;padding:6px 8px;color:#d5e9dc;text-decoration:none;border-radius:6px}nav>a:not(.brand):hover{color:#fff;background:#295c40}.small{margin:28px 8px 0;color:#b7cec0;font-size:12px}.nav-toggle{display:none;width:100%;padding:10px 12px;color:#fff;background:#295c40;border:1px solid #72a685;border-radius:7px;font:700 14px var(--sans);text-align:left;cursor:pointer}
+    main{margin-left:var(--sidebar)}article{max-width:920px;margin:auto;padding:48px 48px 110px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.025)}header{padding:60px 0 44px;border-bottom:3px solid var(--green)}.eyebrow{color:var(--green);font-size:12px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}h1,h2,h3,h4{font-family:var(--serif);font-weight:600;line-height:1.3}h1{max-width:790px;margin:14px 0 20px;font-size:clamp(40px,6vw,61px);letter-spacing:-.025em}h2{margin:78px 0 22px;padding:12px 0 8px;color:var(--green);font-size:32px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}h3{margin:40px 0 13px;font-size:23px}h4{margin:26px 0 8px;font-size:18px}.dek{max-width:740px;color:var(--muted);font-size:21px;line-height:1.5}.meta{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:27px;color:var(--muted);font-size:13px}
+    p,ul,ol,table,pre,.callout,figure{max-width:var(--measure)}a{color:var(--green)}code{padding:.14em .35em;background:#f0f3f0;border-radius:4px;font:88% var(--mono)}pre{position:relative;overflow:auto;margin:18px 0 26px;padding:20px 58px 20px 22px;color:#d8e3db;background:var(--code);border-radius:8px;font:13px/1.55 var(--mono)}pre code{padding:0;color:inherit;background:none}.copy{position:absolute;top:10px;right:10px;padding:5px 8px;color:#d8ebe0;background:#34453b;border:0;border-radius:5px;font:11px var(--sans);cursor:pointer}.copy:hover{background:var(--green)}.chapter{font-size:.55em;vertical-align:.35em}.callout{margin:24px 0;padding:18px 22px;background:linear-gradient(135deg,#f9fbf9,var(--pale));border-left:4px solid var(--green);border-radius:0 8px 8px 0}.callout.warn{background:#fff7e9;border-color:var(--amber)}.callout.stop{background:#fff1ef;border-color:var(--red)}.callout.info{background:#eef6fc;border-color:var(--blue)}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:var(--measure)}.card{padding:18px;background:#fff;border:1px solid var(--rule);border-radius:8px;box-shadow:0 2px 7px rgba(0,0,0,.035)}.card h4{margin-top:0;color:var(--dark)}table{width:100%;margin:20px 0 28px;border-collapse:collapse;font-size:14px}th,td{padding:11px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--rule)}th{color:#fff;background:var(--green)}tbody tr:nth-child(even){background:#f7f9f7}figure{margin:30px 0 36px;padding:20px;border:1px solid var(--rule);border-radius:8px}figcaption{margin-top:12px;color:var(--muted);font-size:13px}.flow{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}.step{position:relative;padding:14px 7px;text-align:center;background:var(--pale);border:1px solid #afd0ba;border-radius:7px;font-size:12px;font-weight:700}.step:not(:last-child):after{position:absolute;top:50%;right:-8px;z-index:2;color:var(--green);content:"›";font-size:22px;transform:translateY(-53%)}.tree{padding:16px 20px;color:#d8e3db;background:var(--code);border-radius:8px;font:13px/1.65 var(--mono);white-space:pre;overflow:auto}details.output{margin:-8px 0 26px}details.output summary{color:var(--green);font-size:13px;font-weight:700;cursor:pointer}details.output[open] summary{margin-bottom:8px}details.output pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto}.checklist li{margin:.35rem 0}footer{margin-top:85px;padding-top:28px;color:var(--muted);border-top:3px solid var(--green);font-size:13px}
+    @media(max-width:960px){nav{position:static;width:auto;padding-bottom:22px}.nav-toggle{display:block}nav .part,nav>a:not(.brand),nav .small{display:none}nav.open .part{display:block}nav.open>a:not(.brand){display:block}nav.open .small{display:block}.book{margin-bottom:14px}main{margin-left:0}article{padding:28px 24px 80px}.brand{max-width:270px}}@media(max-width:650px){.grid,.flow{grid-template-columns:1fr}.step:not(:last-child):after{display:none}h2{font-size:28px}table{display:block;overflow-x:auto}pre{padding-right:44px}}@media print{nav,#progress,.copy,.nav-toggle{display:none!important}main{margin:0}article{max-width:none;padding:0}h2{break-before:page}pre{white-space:pre-wrap;color:#000;background:#eee}}
+  </style>
+</head>
+<body>
+<div id="progress"></div>
+<nav aria-label="Tutorial contents">
+  <a class="brand" href="https://www.expectedparrot.com/"><strong>Expected Parrot</strong><small>Open-source research tools</small></a>
+  <div class="book">Migrating Surveys<br>with Zugunruhe</div>
+  <button class="nav-toggle" type="button" aria-expanded="false">Show tutorial contents</button>
+  <div class="part">Orientation</div><a href="#why">1. What Zugunruhe does</a><a href="#install">2. Install and diagnose</a><a href="#agent">3. Agent workflow</a>
+  <div class="part">Safe worked example</div><a href="#fixture">4. Capture locally</a><a href="#manifest">5. Audit the manifest</a><a href="#migrate">6. Build EDSL</a><a href="#matrix">7. Matrices and routing</a><a href="#style">8. Recreate the design</a><a href="#report">9. Build the report</a>
+  <div class="part">Delivery</div><a href="#ep">10. Save the .ep artifact</a><a href="#preview">11. Preview and tune CSS</a><a href="#review">12. Review and handoff</a><a href="#live">13. Migrate a live survey</a>
+  <div class="part">Reference</div><a href="#artifacts">14. Artifact contract</a><a href="#trouble">15. Troubleshooting</a><a href="#safety">16. Safety boundaries</a><a href="#checklist">17. Completion checklist</a>
+  <div class="small">A self-contained tutorial for moving hosted survey instruments into EDSL and Expected Parrot while preserving evidence and human approval boundaries.</div>
+</nav>
+<main><article>
+<header>
+  <div class="eyebrow">Expected Parrot · A practical, evidence-first tutorial</div>
+  <h1>Migrating Qualtrics and SurveyMonkey surveys to EDSL</h1>
+  <p class="dek">Capture a rendered survey, recover its questions and routing, translate its visual language into Humanize CSS, audit the result, and hand off a portable EDSL <code>Survey</code>.</p>
+  <div class="meta"><span>Tool: <strong><a href="https://github.com/expectedparrot/zugunruhe">zugunruhe</a></strong></span><span>Target: <strong>EDSL / Expected Parrot</strong></span><span>Worked example: <strong>bundled local fixture</strong></span></div>
+</header>
+
+<section id="why"><h2><span class="chapter">01</span> What Zugunruhe does</h2>
+<p>A hosted survey is more than a list of prompts. It is a small interactive program: pages, controls, validation rules, skip logic, randomized blocks, quotas, embedded fields, completion behavior, typography, spacing, colors, and assets all contribute to what a respondent experiences. Platform exports are useful when available, but researchers often receive only a respondent URL—or need an independent, inspectable reconstruction.</p>
+<p>Zugunruhe drives the rendered instrument in Chromium and records what it can observe. It then converts that evidence into EDSL source, a JSON survey specification, synthetic respondent scaffolding, Humanize styling, and a side-by-side audit report. The output is designed for inspection and revision. It is not a claim that browser observation perfectly recovers proprietary survey logic.</p>
+<figure><div class="flow"><div class="step">Inspect source</div><div class="step">Capture evidence</div><div class="step">Migrate to EDSL</div><div class="step">Translate style</div><div class="step">Human review</div><div class="step">Survey handoff</div></div><figcaption>The workflow ends at a reviewed EDSL Survey artifact. Running models or fielding the reconstructed survey belongs to downstream tools.</figcaption></figure>
+<div class="grid"><div class="card"><h4>What is observed</h4><p>Visible questions, controls, answer labels, page transitions, alternate answer paths, computed visual properties, HTML, and screenshots.</p></div><div class="card"><h4>What remains uncertain</h4><p>Unvisited server-side branches, quotas, hidden embedded data, validation edge cases, randomization probabilities, and platform bookkeeping.</p></div><div class="card"><h4>What is generated</h4><p>Readable Python, portable JSON, EDSL question objects, rules, persona scaffolding, CSS, theme tokens, and an audit report.</p></div><div class="card"><h4>What requires judgment</h4><p>Semantic fidelity, acceptable visual differences, whether inferred routing is correct, and whether publication is authorized.</p></div></div>
+</section>
+
+<section id="install"><h2><span class="chapter">02</span> Install and diagnose</h2>
+<p>This tutorial assumes Python 3.10 or newer, a checkout of Zugunruhe, and Chromium installed through Playwright. The safe example is a local HTML file, so it does not send responses to Qualtrics, SurveyMonkey, or any other service.</p>
+<pre><code>git clone https://github.com/expectedparrot/zugunruhe.git
+cd zugunruhe
+python -m venv .venv
+.venv/bin/pip install -e .
+.venv/bin/playwright install chromium
+
+.venv/bin/zugunruhe --version
+.venv/bin/zugunruhe doctor</code></pre>
+<p><code>doctor</code> is bounded and non-mutating. It reports whether the Playwright Python package and the <code>ep</code> executable are visible. It intentionally does not open a browser or test Expected Parrot authentication; those checks could be slower or involve external systems.</p>
+<details class="output"><summary>Representative doctor response</summary><pre><code>{
+  "schema_version": "1.0",
+  "command": "zugunruhe doctor",
+  "status": "ok",
+  "data": {
+    "capabilities": {
+      "playwright_python": true,
+      "playwright_browser": "not_checked",
+      "edsl_cli": "/path/to/ep",
+      "publishing_authentication": "not_checked"
+    },
+    "mutated": false
+  },
+  "warnings": ["Browser installation and Expected Parrot authentication are checked only when their commands run."],
+  "errors": [],
+  "next_steps": []
+}</code></pre></details>
+<div class="callout info"><strong>Missing optional capabilities are local facts, not fatal global errors.</strong> You can read agent documentation or inspect an existing migration without an Expected Parrot login. A browser is needed only for capture; <code>ep</code> and authentication are needed only for Humanize preview or publication.</div>
+</section>
+
+<section id="agent"><h2><span class="chapter">03</span> Let the package sequence the work</h2>
+<p>Zugunruhe has a package-owned agent control surface. A coding agent should not reproduce the workflow from memory. It asks for the guide, checks durable state, and executes the recommended structured action only after respecting its approval flag.</p>
+<pre><code>zugunruhe agent guide
+zugunruhe agent docs list
+zugunruhe agent docs show workflow
+zugunruhe agent next -C work/safe-migration
+zugunruhe agent status -C work/safe-migration
+zugunruhe agent history -C work/safe-migration</code></pre>
+<p>For identical durable state, <code>agent next</code> is deterministic, local, cheap, and read-only. It returns a stable action ID, a working-directory array, an argument vector, inputs, outputs, reasons, warnings, and explicit booleans for local mutation, external effects, and required approval. It never launches a browser, performs inference, publishes, or appends history.</p>
+<details class="output"><summary>First recommendation in an empty project</summary><pre><code>{
+  "terminal": false,
+  "recommended_action": {
+    "id": "inspect_source",
+    "stage": "inspect",
+    "cwd": ["/absolute/path/work/safe-migration"],
+    "argv": ["zugunruhe", "inspect", "SURVEY_URL", "--output", "/absolute/path/work/safe-migration"],
+    "mutates_local_state": true,
+    "external_side_effect": true,
+    "requires_user_approval": true,
+    "reason": "No source capture exists.",
+    "input_artifacts": [],
+    "resulting_artifacts": ["manifest.json", "page screenshots and HTML", "route evidence"],
+    "safety_warnings": ["Live survey navigation may persist partial responses or submit a final page; inspection requires explicit user approval."]
+  },
+  "alternative_actions": []
+}</code></pre></details>
+<p>The placeholder <code>SURVEY_URL</code> is deliberate. Resolving it requires task context and, for a live source, explicit user approval. The top-level <code>zugunruhe guide</code> and <code>zugunruhe next</code> commands remain compatibility aliases.</p>
+</section>
+
+<section id="fixture"><h2><span class="chapter">04</span> Capture the safe local fixture</h2>
+<p>The repository includes <code>examples/safe-survey.html</code>, a two-option survey that exercises the real browser capture path without contacting a third party. Use an absolute <code>file://</code> URL so Chromium can open it regardless of the output directory.</p>
+<pre><code>mkdir -p work
+FIXTURE="file://$PWD/examples/safe-survey.html"
+zugunruhe inspect "$FIXTURE" --output work/safe-migration</code></pre>
+<p>Capture has no default page cap and no default branch cap. Zugunruhe maintains a traversal queue, replays answer paths from the beginning, and checkpoints the manifest as it works. Diagnostic limits exist for development, but a capped run is intentionally marked incomplete.</p>
+<div class="callout warn"><strong>Do not add a cap to make a real migration finish faster.</strong> <code>--max-pages</code> and <code>--max-branches</code> are diagnostic escape hatches. If either limit prevents queue exhaustion, the resulting manifest cannot represent migration completion.</div>
+<p>Each distinct observed page receives a stable fingerprint. Alongside the manifest, the capture stores a screenshot, rendered HTML, and collected inline CSS and JavaScript. These are evidence: keep them even after the EDSL reconstruction looks correct.</p>
+</section>
+
+<section id="manifest"><h2><span class="chapter">05</span> Audit capture completeness</h2>
+<p>Before converting anything, inspect state rather than inferring success from the presence of <code>manifest.json</code>.</p>
+<pre><code>zugunruhe agent status -C work/safe-migration
+python -m json.tool work/safe-migration/manifest.json | less</code></pre>
+<table><thead><tr><th>Manifest field</th><th>Required state</th><th>Why it matters</th></tr></thead><tbody>
+<tr><td><code>traversal_complete</code></td><td><code>true</code></td><td>The path queue was exhausted rather than interrupted.</td></tr>
+<tr><td><code>failed_paths</code></td><td>Empty</td><td>A repeatedly failing replay can conceal a branch.</td></tr>
+<tr><td><code>diagnostic_limits.max_pages</code></td><td><code>null</code></td><td>A page cap turns the run into a diagnostic sample.</td></tr>
+<tr><td><code>diagnostic_limits.max_branches</code></td><td><code>null</code></td><td>A branch cap prevents an exhaustive answer probe.</td></tr>
+<tr><td><code>pages</code></td><td>Nonempty for a real survey</td><td>Contains the actual observed page evidence.</td></tr>
+</tbody></table>
+<p>If any completion criterion fails, <code>agent next</code> returns <code>repair_capture</code>, not <code>migrate_to_edsl</code>. Its alternative is a read-only status audit. This prevents an incomplete capture from becoming “complete” merely because later artifacts happen to exist.</p>
+</section>
+
+<section id="migrate"><h2><span class="chapter">06</span> Build the EDSL reconstruction</h2>
+<pre><code>zugunruhe migrate work/safe-migration/manifest.json \
+  --output work/safe-migration/edsl
+
+zugunruhe agent next -C work/safe-migration</code></pre>
+<p>The migration writes both executable Python and inspectable JSON. This dual representation matters: Python is convenient for EDSL, while JSON is easier for audits, diffs, coding agents, and other tools.</p>
+<div class="tree">work/safe-migration/
+├── manifest.json
+├── page-001-…{.html,.png,-inline.css,-inline.js}
+├── .zugunruhe/
+│   └── history.jsonl
+└── edsl/
+    ├── survey.py
+    ├── survey_spec.json
+    ├── personas.py
+    └── persona_spec.json</div>
+<p><code>survey.py</code> defines <code>build_survey()</code> and a module-level <code>survey</code>. It selects an EDSL class based on the observed control: <code>QuestionMultipleChoice</code>, <code>QuestionCheckBox</code>, <code>QuestionNumerical</code>, <code>QuestionFreeText</code>, or <code>QuestionMatrix</code>. Names are sanitized and made unique, while <code>source_name</code> preserves the original control identifier.</p>
+<pre><code>from pathlib import Path
+import importlib.util
+
+path = Path("work/safe-migration/edsl/survey.py")
+spec = importlib.util.spec_from_file_location("migrated_survey", path)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+survey = module.build_survey()
+print(survey)</code></pre>
+<p>The generated personas are scaffolding for synthetic testing, not survey-derived population estimates. Read <code>persona_spec.json</code> before using them and replace generic dimensions with study-appropriate traits when needed.</p>
+</section>
+
+<section id="matrix"><h2><span class="chapter">07</span> Preserve matrices and inspect routing</h2>
+<p>A grid should remain one semantic question. Zugunruhe recognizes matrix structure, records row items separately from column options, and emits <code>QuestionMatrix</code>. Turning every row into an unrelated multiple-choice question would lose the instrument’s grouping and produce a poorer respondent experience.</p>
+<pre><code>{
+  "name": "session_rating",
+  "text": "Please rate each part of the program",
+  "type": "matrix",
+  "items": ["Presentations", "Discussion", "Logistics"],
+  "options": ["Poor", "Fair", "Good", "Excellent"]
+}</code></pre>
+<p>Routing requires more caution. Zugunruhe infers a rule only when alternate answers observed from the same parent page reach different destinations. Forward branch exits can rejoin after sibling branches; backward jumps are discarded because EDSL rejects them. A single observed transition is ordinary navigation, not enough evidence for skip logic.</p>
+<div class="callout stop"><strong>Inferred routing is evidence-based, not authoritative.</strong> Compare every rule in <code>survey_spec.json</code> with the source instrument. Check display logic, termination, embedded data, quotas, randomization, and validation separately; some of these behaviors may never appear in rendered HTML.</div>
+</section>
+
+<section id="style"><h2><span class="chapter">08</span> Recreate the survey’s visual language</h2>
+<pre><code>zugunruhe style work/safe-migration/manifest.json \
+  --output work/safe-migration/edsl</code></pre>
+<p>During capture, Zugunruhe samples computed properties for semantic roles: body, container, question, question text, option label, input, primary button, and progress indicator. Styling selects representative values across pages and maps only a safe property allowlist. Potentially executable CSS values such as <code>url(...)</code>, <code>expression(...)</code>, and <code>javascript:</code> are rejected.</p>
+<table><thead><tr><th>Output</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>theme.json</code></td><td>Readable representative tokens and captured branding metadata.</td></tr>
+<tr><td><code>humanize.css</code></td><td>Generated CSS targeting EDSL Humanize selectors.</td></tr>
+<tr><td><code>humanize.json</code></td><td>Humanize schema containing the same CSS under <code>survey.custom_css</code>.</td></tr>
+</tbody></table>
+<h3>The NBER/SurveyMonkey case</h3>
+<p>The motivating migration was the 2026 Summer Institute participant survey. Its source pages use a restrained NBER visual system: a muted gray surround, white survey sheet, dark text, a blue primary accent, generous spacing, and organization branding. Zugunruhe reads SurveyMonkey CSS variables when available and applies the captured title color, font size, weight, page background, and primary accent. It also generates a compact NBER-style header when branding metadata is present.</p>
+<p>Assets are a separate problem. Logos and background images can involve expiring URLs, access controls, licensing, content hashing, and upload APIs. The current Humanize path handles CSS but does not claim to migrate binary assets. Preserve discovered asset URLs in evidence and resolve asset publication deliberately rather than embedding unstable links.</p>
+<h3>Button hover behavior</h3>
+<p>The browser may inherit a Humanize default hover rule even when the source button is blue. CSS can control it explicitly. Add a hover and focus-visible rule to <code>humanize.css</code>, then ensure <code>humanize.json</code> contains the revised CSS before previewing:</p>
+<pre><code>.edsl-survey-container form button:hover,
+.edsl-survey-container form button:focus-visible {
+  background-color: rgb(0, 92, 185);
+  border-color: rgb(0, 92, 185);
+  filter: brightness(.94);
+}</code></pre>
+<p>Keep focus visible for keyboard users. Matching a source design does not justify removing accessibility cues.</p>
+</section>
+
+<section id="report"><h2><span class="chapter">09</span> Build the audit report</h2>
+<pre><code>zugunruhe report \
+  work/safe-migration/manifest.json \
+  work/safe-migration/edsl/survey_spec.json \
+  --output work/safe-migration/edsl/survey-report.html</code></pre>
+<p>The report is the principal human-review surface. Open it locally and compare captured source screenshots with reconstructed question metadata and inferred routing. The report should make omissions visible; it is not a celebratory “conversion succeeded” page.</p>
+<ul class="checklist"><li>Read every prompt aloud and compare punctuation, interpolation, and instructional text.</li><li>Count answer options and verify labels, order, exclusive choices, comments, and “other” behavior.</li><li>Check matrix row items and scale columns as a single structured question.</li><li>Trace each branch using concrete answers and verify where paths rejoin or terminate.</li><li>Record validation that the browser could not infer: required fields, ranges, formats, and cross-question constraints.</li><li>Compare typography, spacing, controls, progress, and hover/focus states on desktop and mobile.</li></ul>
+</section>
+
+<section id="ep"><h2><span class="chapter">10</span> Save the portable <code>.ep</code> artifact</h2>
+<p>The durable EDSL interchange format is produced with <code>survey.git.save()</code>, not the older generic <code>survey.save()</code>. Run this after reviewing or editing the generated Python:</p>
+<pre><code>cd work/safe-migration/edsl
+python - &lt;&lt;'PY'
+from survey import build_survey
+
+survey = build_survey()
+survey.git.save("survey.ep")
+print("saved survey.ep")
+PY</code></pre>
+<p>Inspect the resulting object with the EDSL CLI before sending it downstream:</p>
+<pre><code>ep inspect survey.ep</code></pre>
+<div class="callout"><strong>Why keep both files?</strong> <code>survey.py</code> is a readable, reviewable source representation. <code>survey.ep</code> is the portable serialized artifact used by Expected Parrot workflows. Retain both, along with the JSON specification that explains how the source capture became EDSL.</div>
+</section>
+
+<section id="preview"><h2><span class="chapter">11</span> Preview and tune Humanize CSS</h2>
+<p>Previewing lets you compare the rendered EDSL instrument against source screenshots without treating it as an authorized publication.</p>
+<pre><code>zugunruhe preview \
+  --survey work/safe-migration/edsl/survey.ep \
+  --schema work/safe-migration/edsl/humanize.json</code></pre>
+<p>Open the returned URL at a wide and narrow viewport. Iterate in small, explainable changes. When an existing Humanize survey needs only a CSS update, patch it and reload:</p>
+<pre><code>zugunruhe patch-css HUMAN_SURVEY_UUID \
+  --file work/safe-migration/edsl/humanize.css</code></pre>
+<p>Common visual differences include browser-default form controls, selector specificity, hover/focus styles, container widths, inherited line heights, and mobile padding. Prefer a narrow selector adjustment over global <code>!important</code> rules. Verify contrast and keyboard navigation after every visual change.</p>
+<div class="callout warn"><strong>Preview is distinct from publication; publication is externally visible and requires explicit user approval.</strong> A preview URL is for comparison. Do not distribute it as if approval and fielding checks had occurred.</div>
+</section>
+
+<section id="review"><h2><span class="chapter">12</span> Record review and reach terminal handoff</h2>
+<p>Once capture, migration, styling, and report artifacts exist, <code>agent next</code> returns <code>review_migration</code> with a JSON schema and valid example. Review wording, options, validation, routing, embedded data, randomization, quotas, and termination behavior before publication.</p>
+<pre><code>mkdir -p work/safe-migration/.zugunruhe
+cat &gt; work/safe-migration/.zugunruhe/review.json &lt;&lt;'JSON'
+{
+  "approved": true,
+  "reviewed_at": "2026-08-10T12:00:00Z",
+  "checks": [
+    "wording", "options", "validation", "routing",
+    "embedded_data", "randomization", "quotas", "termination"
+  ]
+}
+JSON
+
+zugunruhe agent next -C work/safe-migration</code></pre>
+<p>A valid review produces the explicit terminal action <code>handoff_edsl_survey</code>. Its exact input artifact is <code>edsl/survey.py</code>; Zugunruhe does not invent optional cleanup, run models, or perform downstream survey testing. If the review omits a required check, state reports <code>INVALID_REVIEW</code> and remains nonterminal.</p>
+<div class="callout info"><strong>Review records are claims.</strong> Do not copy the example unchanged merely to advance state. Set the timestamp and checks only after the corresponding work is complete, and add project-specific notes beside the record when uncertainty remains.</div>
+</section>
+
+<section id="live"><h2><span class="chapter">13</span> Move from the fixture to a live survey</h2>
+<p>After the local workflow is familiar, substitute an authorized respondent URL and a fresh output directory:</p>
+<pre><code>zugunruhe agent next -C work/participant-survey
+
+# Run only after explicit approval for live navigation:
+zugunruhe inspect 'https://www.surveymonkey.com/r/EXAMPLE' \
+  --output work/participant-survey</code></pre>
+<div class="callout stop"><strong>Live survey navigation may persist partial responses or submit a final page; inspection requires explicit user approval.</strong> Prefer a test collector, preview link, cloned instrument, or disposable response path. Zugunruhe avoids controls explicitly labeled Submit or Finish, but a generic Next control can still finalize a platform survey.</div>
+<p>Use a new capture directory for every substantive attempt. Do not overwrite the only evidence from a previous traversal. If the survey requires authentication, invitation tokens, CAPTCHA, uploads, payments, or personally identifying responses, stop and agree on a safe plan before automation.</p>
+<h3>Qualtrics and SurveyMonkey differences</h3>
+<p>Both platforms render familiar form controls, but markup, accessibility roles, progress indicators, and navigation conventions differ. SurveyMonkey often exposes theme variables that improve branding recovery. Qualtrics may combine question text and answer labels in containers that require cleanup. Neither platform’s DOM should be treated as a stable public API, so always inspect the artifacts and keep extraction tests anchored in semantics rather than opaque class names.</p>
+</section>
+
+<section id="artifacts"><h2><span class="chapter">14</span> Artifact contract and provenance</h2>
+<p>Durable evidence produced by a migration.</p>
+<table><thead><tr><th>Artifact</th><th>Role</th><th>Keep?</th></tr></thead><tbody>
+<tr><td><code>manifest.json</code></td><td>Traversal state, pages, paths, failures, limits, and source URL.</td><td>Always</td></tr>
+<tr><td>Page screenshots and HTML</td><td>Rendered evidence for visual and semantic comparison.</td><td>Always</td></tr>
+<tr><td>Inline CSS and JavaScript</td><td>Source evidence and debugging context; never execute blindly.</td><td>Always</td></tr>
+<tr><td><code>edsl/survey_spec.json</code></td><td>Normalized questions and inferred rules.</td><td>Always</td></tr>
+<tr><td><code>edsl/survey.py</code></td><td>Readable EDSL source and downstream handoff.</td><td>Always</td></tr>
+<tr><td><code>edsl/survey.ep</code></td><td>Portable EDSL serialization created with <code>survey.git.save()</code>.</td><td>For delivery</td></tr>
+<tr><td>Humanize schema, CSS, and theme</td><td>Visual translation and editable design tokens.</td><td>Always</td></tr>
+<tr><td><code>edsl/survey-report.html</code></td><td>Human audit surface.</td><td>Always</td></tr>
+<tr><td><code>.zugunruhe/history.jsonl</code></td><td>Successful mutation ledger.</td><td>Always</td></tr>
+<tr><td><code>.zugunruhe/review.json</code></td><td>Explicit completion gate.</td><td>Always</td></tr>
+</tbody></table>
+<p>Preserve the source manifest, screenshots, HTML, route evidence, EDSL source, styling artifacts, and audit report as provenance. Avoid committing live response tokens, cookies, credentials, personally identifiable data, or proprietary assets without permission.</p>
+</section>
+
+<section id="trouble"><h2><span class="chapter">15</span> Troubleshooting and recovery</h2>
+<h3>Chromium is missing</h3><pre><code>python -m playwright install chromium
+zugunruhe doctor</code></pre><p>If Chromium exists but cannot launch in a restricted environment, run the browser step where OS sandbox and IPC services are available. Read-only agent commands should continue working.</p>
+<h3>The capture never becomes complete</h3><p>Inspect <code>remaining_paths</code> and <code>failed_paths</code>. Repeated failures can arise from expiring collector tokens, randomization, rate limits, validation, or a path that depends on prior free text. Preserve the failed manifest, diagnose the cause, and recapture into a new directory. Do not edit <code>traversal_complete</code> by hand.</p>
+<h3>The matrix became separate questions</h3><p>Open the captured HTML and confirm that rows and column headers have accessible grid semantics or stable grouping. Add a focused extraction fixture before changing selectors. The desired output is one <code>QuestionMatrix</code> with row items and column options.</p>
+<h3>The styling looks like the EDSL default</h3><p>Check that the manifest pages contain <code>theme</code> data, then inspect <code>theme.json</code>. If the source uses CSS variables, confirm they were present in captured HTML. Compare selectors in browser developer tools; Humanize markup may require a more specific rule.</p>
+<h3>The Next button changes color on hover</h3><p>Add explicit <code>:hover</code> and <code>:focus-visible</code> declarations, update both the CSS file and schema, then patch or recreate the preview. Do not remove the focus indicator.</p>
+<h3><code>survey.ep</code> is missing</h3><p><code>migrate</code> generates source; serialize the reviewed object explicitly with <code>survey.git.save("survey.ep")</code>. This makes the handoff visible and avoids confusing it with legacy <code>survey.save()</code>.</p>
+<h3>Expected Parrot preview fails</h3><p>Validate that <code>ep</code> is installed and authenticated, the survey path is a real <code>.ep</code> artifact, and <code>humanize.json</code> contains valid JSON. The CLI returns expected configuration failures as structured errors without a traceback.</p>
+</section>
+
+<section id="safety"><h2><span class="chapter">16</span> Safety boundaries</h2>
+<p>Rules that agents must preserve.</p>
+<ol><li>Live survey navigation may persist partial responses or submit a final page; inspection requires explicit user approval.</li><li>A capped capture, failed path, or manifest with traversal_complete=false is not a completed migration.</li><li>Review wording, options, validation, routing, embedded data, randomization, quotas, and termination behavior before publication.</li><li>Preview is distinct from publication; publication is externally visible and requires explicit user approval.</li><li>Preserve the source manifest, screenshots, HTML, route evidence, EDSL source, styling artifacts, and audit report as provenance.</li></ol>
+<h3>Review readiness</h3><p>A human or supervising agent records review without Zugunruhe publishing anything.</p>
+<p>Publication is intentionally absent from the agent’s terminal migration recommendation. If a user separately authorizes publication, use the reviewed <code>.ep</code> file and Humanize schema:</p>
+<pre><code>zugunruhe publish \
+  --survey work/participant-survey/edsl/survey.ep \
+  --schema work/participant-survey/edsl/humanize.json \
+  --name "Reviewed participant survey"</code></pre>
+</section>
+
+<section id="checklist"><h2><span class="chapter">17</span> Completion checklist</h2>
+<ul class="checklist"><li>□ Live navigation was explicitly approved and used a safe collector or test path.</li><li>□ The capture is uncapped, <code>traversal_complete</code> is true, and <code>failed_paths</code> is empty.</li><li>□ Every prompt, option, matrix, input type, and validation rule was compared with source evidence.</li><li>□ Every inferred branch, rejoin, and termination path was reviewed.</li><li>□ Embedded data, randomization, quotas, and platform-only behavior were checked separately.</li><li>□ Humanize CSS matches typography, spacing, color, controls, hover/focus behavior, and mobile layout closely enough.</li><li>□ Asset limitations are recorded; no unstable or unauthorized asset was silently embedded.</li><li>□ The audit report and provenance artifacts are retained.</li><li>□ <code>survey.py</code> is readable and <code>survey.ep</code> was created with <code>survey.git.save()</code>.</li><li>□ <code>.zugunruhe/review.json</code> truthfully records completed checks.</li><li>□ <code>zugunruhe agent next</code> returns terminal <code>handoff_edsl_survey</code> with <code>edsl/survey.py</code>.</li><li>□ Any publication has separate, explicit authorization.</li></ul>
+<div class="callout"><strong>Migration workflow.</strong> Inspect, migrate, style, report, review, then hand the EDSL Survey to downstream testing.</div>
+<p>At this point the migration is complete. Downstream testing can import the exact EDSL Survey artifact, construct appropriate agents or scenarios, and validate behavior without Zugunruhe broadening its role.</p>
+</section>
+
+<footer>Zugunruhe is an open-source Expected Parrot tool. Read the <a href="https://github.com/expectedparrot/zugunruhe">source and README on GitHub</a>, or ask the installed CLI for canonical agent documentation with <code>zugunruhe agent docs list</code>.</footer>
+</article></main>
+<script>
+document.querySelectorAll('pre').forEach(function(pre){var b=document.createElement('button');b.className='copy';b.type='button';b.textContent='Copy';b.addEventListener('click',function(){navigator.clipboard.writeText(pre.innerText.replace(/^Copy\n/,''));b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1200)});pre.appendChild(b)});
+var nav=document.querySelector('nav'),toggle=document.querySelector('.nav-toggle');toggle.addEventListener('click',function(){nav.classList.toggle('open');toggle.setAttribute('aria-expanded',nav.classList.contains('open'))});
+addEventListener('scroll',function(){var h=document.documentElement;document.querySelector('#progress').style.width=(100*h.scrollTop/(h.scrollHeight-h.clientHeight))+'%'});
+</script>
 </body></html>
