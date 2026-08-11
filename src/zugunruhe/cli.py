@@ -53,15 +53,22 @@ async def visible_button(page: Page, pattern: re.Pattern[str]):
     buttons = page.locator("button:visible, [role=button]:visible, input[type=button]:visible, input[type=submit]:visible")
     for i in range(await buttons.count()):
         item = buttons.nth(i)
-        label = (await item.inner_text() or await item.get_attribute("value") or "").strip()
-        if pattern.search(label):
-            return item, label
+        labels = [
+            await item.inner_text(),
+            await item.get_attribute("value"),
+            await item.get_attribute("aria-label"),
+            await item.get_attribute("title"),
+        ]
+        for candidate in labels:
+            label = (candidate or "").strip()
+            if pattern.search(label):
+                return item, label
     return None, None
 
 
 async def questions(page: Page) -> list[dict[str, Any]]:
     return await page.locator("section.question, .QuestionOuter, .question-row, [data-question-id], fieldset").evaluate_all(
-        """roots => roots.flatMap((root, index) => {
+        """roots => roots.filter(root => !roots.some(other => other !== root && other.contains(root))).flatMap((root, index) => {
           const controls = [...root.querySelectorAll('input, textarea, select')].filter(e => e.offsetParent !== null);
           if (!controls.length) return [];
           const heading = root.querySelector('.question-display, .QuestionText, .question-title-container, .question-title, legend, [role=heading]');
@@ -147,11 +154,11 @@ async def click_and_wait_for_page(page: Page, button, timeout: int) -> None:
 
 
 async def choices_for_page(page: Page) -> list[list[Choice]]:
-    radios = page.locator("input[type=radio]:visible:enabled")
+    radios = page.locator("input[type=radio]:visible:enabled, .QuestionOuter:visible input[type=radio]:enabled")
     names = await radios.evaluate_all("es => [...new Set(es.map(e => e.name))]")
     groups: list[list[Choice]] = []
     for name in names:
-        group = page.locator(f'input[type=radio][name="{name}"]:visible:enabled')
+        group = page.locator(f'input[type=radio][name="{name}"]:visible:enabled, .QuestionOuter:visible input[type=radio][name="{name}"]:enabled')
         labels = await group.evaluate_all(
             "es => es.map(e => { const label = e.labels?.[0] || e.closest('label'); const ids = (label?.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean); return (ids.map(id => document.getElementById(id)?.textContent || '').join(' ').trim() || label?.textContent || e.closest('li, tr')?.textContent || e.parentElement?.textContent || '').trim(); })"
         )
@@ -167,12 +174,12 @@ async def answer_page(page: Page, selected: list[dict[str, Any]] | None = None) 
         pick = selected_by_group.get(options[0].group)
         index = min(int(pick["index"]), len(options) - 1) if pick else len(options) // 2
         target = options[index]
-        await page.locator(f'input[type=radio][name="{target.group}"]:visible:enabled').nth(index).click(force=True)
+        await page.locator(f'input[type=radio][name="{target.group}"]:visible:enabled, .QuestionOuter:visible input[type=radio][name="{target.group}"]:enabled').nth(index).evaluate("element => element.click()")
         chosen.append(target)
 
-    checkboxes = page.locator("input[type=checkbox]:visible:enabled")
+    checkboxes = page.locator("input[type=checkbox]:visible:enabled, .QuestionOuter:visible input[type=checkbox]:enabled")
     if await checkboxes.count():
-        await checkboxes.first.click(force=True)
+        await checkboxes.first.evaluate("element => element.click()")
 
     texts = page.locator("input[type=text]:visible:enabled, input[type=number]:visible:enabled, textarea:visible:enabled")
     for i in range(await texts.count()):

@@ -1,9 +1,10 @@
 import json
 import asyncio
+import re
 
 from playwright.async_api import async_playwright
 
-from zugunruhe.cli import parser, questions
+from zugunruhe.cli import answer_page, choices_for_page, parser, questions, visible_button
 from zugunruhe.edsl_export import export, survey_spec
 from zugunruhe.styling import build_humanize_css, write_style_artifacts
 from zugunruhe.workflow import main, next_steps, project_state
@@ -21,6 +22,41 @@ def test_inspect_has_no_default_page_cap():
     args = parser().parse_args(["https://example.com"])
     assert args.max_pages is None
     assert args.max_branches is None
+
+
+def test_visible_button_uses_accessible_label_when_value_is_an_icon():
+    async def find():
+        async with async_playwright() as playwright:
+            browser = await playwright.chromium.launch()
+            page = await browser.new_page()
+            await page.set_content('<input type="button" value=" → " aria-label="Next">')
+            _, label = await visible_button(page, re.compile(r"^next$", re.I))
+            await browser.close()
+            return label
+
+    assert asyncio.run(find()) == "Next"
+
+
+def test_qualtrics_hidden_radio_controls_are_answerable_and_not_duplicated():
+    async def extract():
+        async with async_playwright() as playwright:
+            browser = await playwright.chromium.launch()
+            page = await browser.new_page()
+            await page.set_content('''<div class="QuestionOuter"><fieldset><legend>Pick one</legend>
+              <label><input style="opacity:0" type="radio" name="QR~QID1" value="1">One</label>
+              <label><input style="opacity:0" type="radio" name="QR~QID1" value="2">Two</label>
+            </fieldset></div>''')
+            extracted_questions = await questions(page)
+            extracted_choices = await choices_for_page(page)
+            await answer_page(page)
+            checked = await page.locator('input[name="QR~QID1"]:checked').count()
+            await browser.close()
+            return extracted_questions, extracted_choices, checked
+
+    extracted_questions, extracted_choices, checked = asyncio.run(extract())
+    assert len(extracted_questions) == 1
+    assert [choice.label for choice in extracted_choices[0]] == ["One", "Two"]
+    assert checked == 1
 
 
 def test_next_tracks_artifacts(tmp_path):
@@ -44,11 +80,15 @@ def test_style_translates_computed_theme(tmp_path):
     manifest = {"pages": [{"theme": {
         "body": {"font-family": "Arial", "background-color": "rgb(245, 245, 245)"},
         "question_text": {"color": "rgb(12, 34, 56)", "font-size": "18px"},
+        "option": {"color": "rgb(12, 34, 56)"},
         "primary_button": {"background-color": "rgb(0, 90, 180)", "border-radius": "4px"},
     }}]}
     css = build_humanize_css(manifest)
     assert ".edsl-question-text" in css
+    assert ".edsl-option-label" in css
+    assert ".edsl-progress-fill" in css
     assert "rgb(0, 90, 180)" in css
+    assert "rgb(239, 239, 239)" not in css
     source = tmp_path / "manifest.json"
     source.write_text(json.dumps(manifest), encoding="utf-8")
     artifacts = write_style_artifacts(source, tmp_path / "edsl")
