@@ -25,7 +25,7 @@ DOCS: dict[str, dict[str, Any]] = {
     "artifacts": {
         "title": "Artifact contract",
         "summary": "Durable evidence produced by a migration.",
-        "artifacts": ["manifest.json", "page screenshots and HTML", "edsl/survey_spec.json", "edsl/survey.py", "edsl/humanize.json", "edsl/humanize.css", "edsl/theme.json", "edsl/survey-report.html"],
+        "artifacts": ["manifest.json", "page screenshots and HTML", "edsl/survey_spec.json", "edsl/survey.py", "edsl/humanize.json", "edsl/humanize.css", "edsl/theme.json", "edsl/survey-report.html", ".zugunruhe/preview-verification.json", ".zugunruhe/humanize-preview-audit.png"],
     },
     "review": {
         "title": "Review readiness",

@@ -52,6 +52,8 @@ zugunruhe publish --survey survey.ep --schema captures/my-survey/edsl/humanize.j
 zugunruhe patch-css HUMAN_SURVEY_UUID --file captures/my-survey/edsl/humanize.css
 ```
 
+`preview` now performs a rendered contract audit against the versioned current Humanize respondent DOM. It records selector coverage, representative computed-style comparisons, a screenshot, and hashes of the `.ep` survey and Humanize schema in `.zugunruhe/preview-verification.json`. `publish` refuses a missing, failed, or stale verification. After explicit review, `--allow-unverified-preview` is available as an auditable escape hatch. Unsupported logo or background assets are listed in `theme.json`; they are never silently inserted as rejected `url(...)` CSS.
+
 ## Safety and review boundary
 
 Hosted surveys may save partial responses on navigation, and a generic Next button can submit the last page. Use a test survey or disposable response link. Zugunruhe avoids buttons explicitly labelled Submit or Finish, but cannot guarantee that the platform will not record a response.

@@ -7,6 +7,7 @@ from playwright.async_api import async_playwright
 from zugunruhe.cli import answer_page, choices_for_page, parser, questions, visible_button
 from zugunruhe.edsl_export import export, survey_spec
 from zugunruhe.styling import build_humanize_css, write_style_artifacts
+from zugunruhe.visual_audit import audit_css, valid_verification
 from zugunruhe.workflow import main, next_steps, project_state
 
 
@@ -94,6 +95,51 @@ def test_style_translates_computed_theme(tmp_path):
     artifacts = write_style_artifacts(source, tmp_path / "edsl")
     schema = json.loads(open(artifacts["schema"], encoding="utf-8").read())
     assert schema["survey"]["custom_css"] == css
+
+
+def test_generated_css_matches_current_humanize_dom_contract():
+    manifest = {"pages": [{"theme": {
+        "body": {"font-family": "Arial", "background-color": "rgb(245, 245, 245)"},
+        "container": {"background-color": "rgb(255, 255, 255)"},
+        "question": {"color": "rgb(20, 20, 20)"},
+        "question_text": {"color": "rgb(12, 34, 56)", "font-size": "18px"},
+        "option": {"color": "rgb(12, 34, 56)"},
+        "primary_button": {"background-color": "rgb(0, 90, 180)", "border-radius": "4px"},
+    }}]}
+    css = build_humanize_css(manifest)
+    audit = audit_css(css, manifest["pages"][0]["theme"])
+    assert audit["verified"] is True, audit
+    assert audit["unmatched_selectors"] == []
+    assert audit["computed_style_mismatches"] == []
+
+
+def test_css_audit_rejects_selector_drift():
+    audit = audit_css(".removed-humanize-class { color: rgb(1, 2, 3); }")
+    assert audit["verified"] is False, audit
+    assert audit["unmatched_selectors"][0]["selector"] == ".removed-humanize-class"
+
+
+def test_preview_verification_is_bound_to_survey_and_schema(tmp_path):
+    edsl = tmp_path / "edsl"
+    state = tmp_path / ".zugunruhe"
+    edsl.mkdir()
+    state.mkdir()
+    survey = edsl / "survey.ep"
+    schema = edsl / "humanize.json"
+    survey.write_text("survey", encoding="utf-8")
+    schema.write_text('{"survey":{"custom_css":"body { color: black; }"}}', encoding="utf-8")
+    import hashlib
+    record = {
+        "verified": True,
+        "survey_sha256": hashlib.sha256(survey.read_bytes()).hexdigest(),
+        "schema_sha256": hashlib.sha256(schema.read_bytes()).hexdigest(),
+    }
+    (state / "preview-verification.json").write_text(json.dumps(record), encoding="utf-8")
+    assert valid_verification(survey, schema)[0] is True
+    schema.write_text('{"survey":{"custom_css":"body { color: red; }"}}', encoding="utf-8")
+    valid, reason, _ = valid_verification(survey, schema)
+    assert valid is False
+    assert "changed after preview" in reason
 
 
 def test_surveymonkey_matrix_remains_one_structured_question():

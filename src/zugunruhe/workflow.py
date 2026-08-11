@@ -15,6 +15,7 @@ from .agent_contract import CONTRACT_VERSION, DOCS, SAFETY, append_history, read
 from .edsl_export import export
 from .report import render
 from .styling import write_style_artifacts
+from .visual_audit import valid_verification, verify_preview
 
 
 def emit(command: str, data: dict[str, Any], next_steps: list[str] | None = None, warnings: list[str] | None = None) -> None:
@@ -111,11 +112,13 @@ def build_parser() -> argparse.ArgumentParser:
     preview = sub.add_parser("preview", help="Create an Expected Parrot Humanize preview")
     preview.add_argument("--survey", required=True, type=Path)
     preview.add_argument("--schema", required=True, type=Path)
+    preview.add_argument("--manifest", type=Path, help="Source manifest used for provenance binding")
 
     publish = sub.add_parser("publish", help="Publish the styled survey with EDSL Humanize")
     publish.add_argument("--survey", required=True, type=Path)
     publish.add_argument("--schema", required=True, type=Path)
     publish.add_argument("--name", required=True)
+    publish.add_argument("--allow-unverified-preview", action="store_true", help="Publish despite a missing, failed, or stale preview audit")
 
     patch_css = sub.add_parser("patch-css", help="Patch CSS on an existing Humanize survey")
     patch_css.add_argument("human_survey_uuid")
@@ -201,13 +204,24 @@ def _main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "preview":
         data = run_ep(["humanize", "preview", "--survey", str(args.survey), "--schema", str(args.schema)])
-        emit("zugunruhe preview", data, ["Open the preview URL and compare it with the source screenshots."])
+        preview_url = str(data.get("preview_url", ""))
+        inferred_manifest = args.survey.parent.parent / "manifest.json" if args.survey.parent.name == "edsl" else args.survey.parent / "manifest.json"
+        verification_path, verification = verify_preview(args.survey, args.schema, preview_url, args.manifest or inferred_manifest)
+        root = args.survey.parent.parent if args.survey.parent.name == "edsl" else args.survey.parent
+        append_history(root, "zugunruhe preview", {"preview_url": preview_url, "verification": relative(root, verification_path), "verified": verification["verified"]})
+        data = {**data, "verification": str(verification_path.resolve()), "audit": verification["audit"]}
+        warnings = [] if verification["verified"] else ["The rendered Humanize contract audit failed; publication will be blocked unless explicitly overridden."]
+        emit("zugunruhe preview", data, ["Open the preview URL and compare it with the source screenshots."], warnings)
         return 0
     if args.command == "publish":
+        verified, reason, verification = valid_verification(args.survey, args.schema)
+        if not verified and not args.allow_unverified_preview:
+            raise RuntimeError(f"Publication blocked: {reason} Run `zugunruhe preview` again or pass --allow-unverified-preview after explicit review.")
         data = run_ep(["humanize", "create", "--survey", str(args.survey), "--schema", str(args.schema), "--name", args.name])
         root = args.survey.parent.parent if args.survey.parent.name == "edsl" else args.survey.parent
         append_history(root, "zugunruhe publish", {"human_survey_uuid": data.get("uuid"), "respondent_url": data.get("respondent_url")})
-        emit("zugunruhe publish", data, ["Inspect the respondent URL before distributing it."])
+        warnings = [] if verified else [f"Published with --allow-unverified-preview: {reason}"]
+        emit("zugunruhe publish", {**data, "preview_verification": verification}, ["Inspect the respondent URL before distributing it."], warnings)
         return 0
     if args.command == "patch-css":
         data = run_ep(["humanize", "css", "patch", args.human_survey_uuid, "--file", str(args.file)])

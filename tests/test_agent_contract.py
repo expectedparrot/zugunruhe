@@ -122,6 +122,32 @@ def test_expected_failure_is_structured_without_traceback(tmp_path, capsys):
     assert "Traceback" not in output
 
 
+def test_publish_requires_current_preview_verification(tmp_path, capsys, monkeypatch):
+    edsl = tmp_path / "edsl"
+    edsl.mkdir()
+    survey = edsl / "survey.ep"
+    schema = edsl / "humanize.json"
+    survey.write_text("survey", encoding="utf-8")
+    schema.write_text('{"survey":{"custom_css":"body { color: black; }"}}', encoding="utf-8")
+    called = False
+
+    def fake_run_ep(_arguments):
+        nonlocal called
+        called = True
+        return {"uuid": "survey-id", "respondent_url": "https://example.test/respond"}
+
+    monkeypatch.setattr("zugunruhe.workflow.run_ep", fake_run_ep)
+    assert main(["publish", "--survey", str(survey), "--schema", str(schema), "--name", "Draft"]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert "Publication blocked" in payload["errors"][0]["message"]
+    assert called is False
+
+    assert main(["publish", "--survey", str(survey), "--schema", str(schema), "--name", "Draft", "--allow-unverified-preview"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert called is True
+    assert payload["warnings"]
+
+
 def test_safe_fixture_exercises_capture_to_review(tmp_path, capsys):
     fixture = Path("examples/safe-survey.html").resolve().as_uri()
     assert main(["inspect", fixture, "--output", str(tmp_path)]) == 0

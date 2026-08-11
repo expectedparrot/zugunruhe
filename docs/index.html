@@ -220,6 +220,7 @@ PY</code></pre>
 <pre><code>zugunruhe preview \
   --survey work/safe-migration/edsl/survey.ep \
   --schema work/safe-migration/edsl/humanize.json</code></pre>
+<p>A successful preview also audits generated selectors and representative computed styles against Zugunruhe's versioned Humanize respondent-DOM contract. It writes <code>.zugunruhe/preview-verification.json</code> and a local audit screenshot, binding the result to hashes of the current survey and schema. Publication is blocked if this verification is missing, failed, or stale; <code>--allow-unverified-preview</code> is reserved for an explicit reviewed override.</p>
 <p>Open the returned URL at a wide and narrow viewport. Iterate in small, explainable changes. When an existing Humanize survey needs only a CSS update, patch it and reload:</p>
 <pre><code>zugunruhe patch-css HUMAN_SURVEY_UUID \
   --file work/safe-migration/edsl/humanize.css</code></pre>
@@ -272,6 +273,8 @@ zugunruhe inspect 'https://www.surveymonkey.com/r/EXAMPLE' \
 <tr><td><code>edsl/survey-report.html</code></td><td>Human audit surface.</td><td>Always</td></tr>
 <tr><td><code>.zugunruhe/history.jsonl</code></td><td>Successful mutation ledger.</td><td>Always</td></tr>
 <tr><td><code>.zugunruhe/review.json</code></td><td>Explicit completion gate.</td><td>Always</td></tr>
+<tr><td><code>.zugunruhe/preview-verification.json</code></td><td>Hash-bound selector and computed-style audit used by the publication gate.</td><td>For publication</td></tr>
+<tr><td><code>.zugunruhe/humanize-preview-audit.png</code></td><td>Rendered current-DOM contract screenshot for visual regression review.</td><td>For publication</td></tr>
 </tbody></table>
 <p>Preserve the source manifest, screenshots, HTML, route evidence, EDSL source, styling artifacts, and audit report as provenance. Avoid committing live response tokens, cookies, credentials, personally identifiable data, or proprietary assets without permission.</p>
 </section>
