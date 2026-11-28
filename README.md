@@ -8,7 +8,7 @@ Read the [worked survey-migration tutorial](https://expectedparrot.github.io/zug
 
 The name comes from the migratory restlessness birds show before departure: the survey is getting ready to move.
 
-Planning a study with Zugunruhe? Read the [workflow guide](GUIDE.md) before drafting the plan. It is available before installation.
+Run `zugunruhe guide` for the workflow and `zugunruhe next -C captures/my-survey` to inspect the next step for a saved capture.
 
 ## Install
 
